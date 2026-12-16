@@ -1,4 +1,4 @@
-<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<!doctype html><html lang="es"><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <title>APU Abierto</title>
 <link rel="apple-touch-icon" href="iconos/apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="APU Abierto">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%2326262B'/%3E%3Cstop offset='1' stop-color='%2309090B'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='512' height='512' rx='116' fill='url%28%23g%29'/%3E%3Crect x='3' y='3' width='506' height='506' rx='113' fill='none' stroke='%23fff' stroke-opacity='.12' stroke-width='6'/%3E%3Cpath d='M256 104L404 408H344L256 222L168 408H108Z' fill='%23FAFAFA'/%3E%3Cpath d='M150 336L362 276' stroke='%23F97316' stroke-width='40' stroke-linecap='round'/%3E%3C/svg%3E">
 <meta name="theme-color" content="#09090B">
-<meta name="claude:search" content="Herramienta de código abierto para armar tarjetas de análisis de precios unitarios de obra: insumos, auxiliares, cuadrillas, presupuesto, estimaciones y programa. Se usa en la computadora o el celular, con pestañas en escritorio, barra inferior y hojas deslizables en el teléfono, avisos apilados y cifras animadas, en un estilo de plano de obra blanco y negro con acento naranja. Parecido a Neodata u Opus para presupuestos de construcción.">
+<meta name="claude:search" content="Herramienta de código abierto para armar tarjetas de análisis de precios unitarios de obra: insumos, auxiliares, cuadrillas, presupuesto y estimaciones. Se usa en la computadora o el celular, con pestañas en escritorio, barra inferior y hojas deslizables en el teléfono, avisos apilados y cifras animadas, en un estilo de plano de obra blanco y negro con acento naranja. Parecido a Neodata u Opus para presupuestos de construcción.">
 <meta name="claude:search" content="Herramienta de precios unitarios para construcción, al estilo de Opus o Neodata: catálogo de insumos, auxiliares y cuadrillas, tarjetas de análisis de precio unitario, presupuesto por partida y estimaciones con su carátula. Funciona en computadora y en celular, con barra inferior, botón flotante para agregar y tarjetas que se recalculan al cambiar un precio. Fondo blanco o negro con amarillo como único color de acento.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -1607,6 +1607,11 @@ select option, select optgroup { background-color: #FFFFFF; color: #09090B; }
 .guardado.sinsenal i { background: #D97706; }
 .guardado.sinsenal span { color: #D97706; }
 @media (max-width: 720px) { .guardado.sinsenal span { display: inline; } }
+/* auditoría (dic 2026): contraste WCAG AA en textos de estado */
+:root[data-theme="dark"] .btn.peligro, :root[data-theme="dark"] .btn.rojo { color: #F87171 !important; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .btn.peligro, :root:not([data-theme="light"]) .btn.rojo { color: #F87171 !important; } }
+:root[data-theme="light"] .vered.competitivo, :root[data-theme="light"] .sello.ok, :root[data-theme="light"] .rev-resumen.limpio .rev-pill { color: #166534; }
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) .vered.competitivo, :root:not([data-theme="dark"]) .sello.ok, :root:not([data-theme="dark"]) .rev-resumen.limpio .rev-pill { color: #166534; } }
 </style>
 
 <!-- pantalla de carga: aparece la A y la barra naranja cae como bisagra -->
@@ -2709,7 +2714,7 @@ function calculaIndirectos(filas, costoDirectoTotal) {
   return { campo, oficina, total: campo + oficina, pctCampo: cd > 0 ? campo / cd : 0, pctOficina: cd > 0 ? oficina / cd : 0, pct: cd > 0 ? (campo + oficina) / cd : 0 };
 }
 /* Financiamiento simplificado: tasa mensual × meses promedio financiados × (1 − anticipo).
-   Es una aproximación; el método completo usa el flujo de efectivo mes a mes del programa de obra. */
+   Es una aproximación; el método completo usa el flujo de efectivo mes a mes de la obra. */
 function calculaFinanciamiento({ tasaAnual, mesesFinanciados, anticipo }) {
   const t = (Number(tasaAnual) || 0) / 12, m = Number(mesesFinanciados) || 0, a = Number(anticipo) || 0;
   return t * m * (1 - a);
@@ -2853,65 +2858,13 @@ if (typeof module !== "undefined") module.exports = { IMSS_2026, calculaPs, cesa
 </script>
 
 <script id="obrafn">
-/* Cálculos de programa de obra, cambios al contrato y escalatorias. Sin dependencias del DOM. */
+/* Cálculos de cambios al contrato y estimaciones. Sin dependencias del DOM. */
 const DIA_MS = 86400000;
 function fechaUTC(f) {
   const m = String(f || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
   return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) : NaN;
 }
 function fechaTxt(ms) { return new Date(ms).toISOString().slice(0, 10); }
-/* Semana (1, 2, 3…) a la que pertenece una fecha, contada desde el inicio de la obra. */
-function semanaDe(inicio, fecha) {
-  const a = fechaUTC(inicio), b = fechaUTC(fecha);
-  if (Number.isNaN(a) || Number.isNaN(b)) return NaN;
-  return Math.floor((b - a) / (7 * DIA_MS)) + 1;
-}
-/* Reparte un importe en partes iguales entre las semanas semIni..semFin (inclusive). */
-function repartoLineal(importe, semIni, semFin) {
-  const a = Math.floor(semIni), b = Math.floor(semFin);
-  if (!(a >= 1) || !(b >= a)) return [];
-  const n = b - a + 1;
-  return Array.from({ length: n }, (_, i) => ({ sem: a + i, monto: importe / n }));
-}
-/* Programa: conceptos = [{importe, semIni, semFin}]. Regresa el monto por semana y el acumulado en %. */
-function calculaPrograma(conceptos, semanas) {
-  const prog = new Array(semanas).fill(0);
-  let total = 0, sinProgramar = 0, fuera = 0;
-  for (const c of conceptos) {
-    const imp = Number(c.importe) || 0;
-    total += imp;
-    const r = repartoLineal(imp, c.semIni, c.semFin);
-    if (!r.length) { sinProgramar += imp; continue; }
-    for (const x of r) { if (x.sem <= semanas) prog[x.sem - 1] += x.monto; else fuera += x.monto; }
-  }
-  let ac = 0;
-  const filas = prog.map((monto, i) => { ac += monto; return { sem: i + 1, monto, acum: ac, pct: total ? ac / total : 0 }; });
-  return { filas, total, sinProgramar, fuera };
-}
-/* Avance real por semana: cada estimación reparte su importe entre los días de su periodo. */
-function realPorSemana(estimaciones, inicioObra, semanas) {
-  const real = new Array(semanas).fill(0);
-  const a0 = fechaUTC(inicioObra);
-  if (Number.isNaN(a0)) return real;
-  for (const e of estimaciones) {
-    let ini = fechaUTC(e.inicio), fin = fechaUTC(e.fin);
-    const imp = Number(e.importe) || 0;
-    if (!imp) continue;
-    if (Number.isNaN(ini) && Number.isNaN(fin)) continue;
-    if (Number.isNaN(ini)) ini = fin;
-    if (Number.isNaN(fin)) fin = ini;
-    if (fin < ini) [ini, fin] = [fin, ini];
-    const dias = Math.round((fin - ini) / DIA_MS) + 1;
-    for (let d = 0; d < dias; d++) {
-      const s = Math.floor((ini + d * DIA_MS - a0) / (7 * DIA_MS));
-      const idx = Math.min(Math.max(s, 0), semanas - 1);
-      real[idx] += imp / dias;
-    }
-  }
-  return real;
-}
-/* Semana de corte: última con algún avance real. */
-function semanaCorte(real) { let u = 0; real.forEach((v, i) => { if (v > 0) u = i + 1; }); return u; }
 
 /* ------------------------- Cambios al contrato ------------------------- */
 /* Aditiva o deductiva sobre un concepto del contrato. Cambia cantidadObra y guarda el historial. */
@@ -2954,67 +2907,6 @@ function resumenCambios(conceptos, puDe) {
   return r;
 }
 
-/* ------------------------------ Escalatorias ---------------------------- */
-/* Factor de ajuste de un grupo: índice del mes de ejecución entre el índice base. */
-function factorIndice(base, actual) {
-  const b = Number(base), a = Number(actual);
-  return b > 0 && a > 0 ? a / b : NaN;
-}
-/* Parte del costo directo de un concepto por grupo (MAT, MO, EQ), a partir de la tarjeta del motor. */
-function costoPorGrupo(t) {
-  const sub = n => (t.secciones.find(s => s.nombre === n)?.subtotal) || 0;
-  return { MAT: sub("MATERIALES") + sub("AUXILIARES"), MO: sub("MANO DE OBRA") + t.hm + t.es, EQ: sub("EQUIPO") };
-}
-/* Ajuste de costos de una estimación: Σ cantidad × (CD por grupo × (factor − 1)) × sobrecosto.
-   factores = {MAT, MO, EQ} (1 = sin cambio). */
-function ajusteEscalatoria(filas, factores, sobre) {
-  let ajuste = 0, base = 0;
-  const porGrupo = { MAT: 0, MO: 0, EQ: 0 };
-  for (const f of filas) {
-    if (!f.actual) continue;
-    base += f.actual * f.pu;
-    for (const g of ["MAT", "MO", "EQ"]) {
-      const fx = Number.isFinite(factores?.[g]) ? factores[g] : 1;
-      const d = f.actual * (f.grupos[g] || 0) * (fx - 1) * sobre;
-      porGrupo[g] += d; ajuste += d;
-    }
-  }
-  return { ajuste, base, porGrupo, pct: base ? ajuste / base : 0 };
-}
-/* Lee una serie mensual exportada del INEGI (CSV o texto copiado de la tabla): cada renglón con un mes y un valor.
-   Acepta «2026/06», «2026-06», «Jun 2026», «jun-26», «junio de 2026», «2026/Jun». Regresa { "2026-06": 123.45, … }. */
-const MESES_LARGOS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
-function mesDeTexto(t) {
-  const x = String(t || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").trim();
-  let m = x.match(/^(\d{4})\s*[\/\-.]\s*(\d{1,2})(?!\d)/);
-  if (m && +m[2] >= 1 && +m[2] <= 12) return `${m[1]}-${String(m[2]).padStart(2, "0")}`;
-  m = x.match(/^(\d{1,2})\s*[\/\-.]\s*(\d{4})/);
-  if (m && +m[1] >= 1 && +m[1] <= 12) return `${m[2]}-${String(m[1]).padStart(2, "0")}`;
-  m = x.match(/^(\d{4})\s*[\/\-. ]\s*([a-z]{3})/);
-  if (m && MESES_LARGOS.includes(m[2])) return `${m[1]}-${String(MESES_LARGOS.indexOf(m[2]) + 1).padStart(2, "0")}`;
-  m = x.match(/^([a-z]{3})[a-z]*\.?\s*(?:de\s+|[\/\-.]\s*)?(\d{4}|\d{2})(?!\d)/);
-  if (m && MESES_LARGOS.includes(m[1])) { const a = m[2].length === 2 ? "20" + m[2] : m[2]; return `${a}-${String(MESES_LARGOS.indexOf(m[1]) + 1).padStart(2, "0")}`; }
-  return null;
-}
-function parseSerieINEGI(texto) {
-  const datos = {};
-  for (const linea of String(texto || "").split(/\r?\n/)) {
-    const celdas = [];
-    if (linea.includes('"')) { for (const m of linea.matchAll(/"([^"]*)"|([^;,\t"]+)/g)) { const c = (m[1] ?? m[2]).trim(); if (c) celdas.push(c); } }
-    else celdas.push(...linea.split(/[;,\t]|\s{2,}/).map(c => c.trim()).filter(Boolean));
-    if (celdas.length < 2) {
-      const m = linea.match(/^(.*?)(-?\d+(?:[.,]\d+)?)\s*$/); if (!m) continue;
-      celdas.splice(0, celdas.length, m[1].trim(), m[2]);
-    }
-    const mes = mesDeTexto(celdas[0]);
-    if (!mes) continue;
-    const valor = celdas.slice(1).map(c => Number(c.replace(/\s/g, "").replace(/,(\d{1,4})$/, ".$1"))).find(v => Number.isFinite(v) && v > 0);
-    if (valor) datos[mes] = valor;
-  }
-  return datos;
-}
-/* Índice de un mes; si no está publicado todavía, regresa null (no se inventa). */
-const indiceDelMes = (serie, mes) => (serie && mes && Number(serie[mes]) > 0 ? Number(serie[mes]) : null);
 /* ------------------------------ Estimaciones ---------------------------- */
 /* PU con el que se paga un concepto en una estimación: el que quedó fijo al capturarla.
    Si la estimación todavía no tiene PU fijo para ese concepto, se usa el actual. */
@@ -3085,7 +2977,7 @@ function calculaEstimacionDe(S, est, M) {
     resumen: { importe, anticipoPct: pctAnt, amortizacion, subtotal, ivaPct: pctIva, iva, total: subtotal + iva, retencionPct: pctRet, retencion, neto: subtotal + iva - retencion },
   };
 }
-if (typeof module !== "undefined") module.exports = { mesDeTexto, parseSerieINEGI, indiceDelMes, fechaUTC, fechaTxt, semanaDe, repartoLineal, calculaPrograma, realPorSemana, semanaCorte, aplicaCambio, resumenCambios, factorIndice, costoPorGrupo, ajusteEscalatoria };
+if (typeof module !== "undefined") module.exports = { fechaUTC, fechaTxt, aplicaCambio, resumenCambios, puDeEstimacion, congelaPUs, calculaEstimacionDe };
 </script>
 
 <script id="revision">
@@ -3557,13 +3449,13 @@ const norm = t => String(t ?? "").normalize("NFKD").replace(/[̀-ͯ]/g, "").toLo
 const Avisos = { el: null, lista: [], abierto: false };
 function toast(msg, error, accion) {
   if (!Avisos.el) {
-    Avisos.el = h("ol", { class: "toaster", "aria-label": "Avisos", tabindex: "-1" });
+    Avisos.el = h("div", { class: "toaster", role: "region", "aria-label": "Avisos", tabindex: "-1" });
     Avisos.el.addEventListener("pointerenter", e => { if (e.pointerType === "mouse") { Avisos.abierto = true; Avisos.lista.forEach(x => x.pausa()); ordenaAvisos(); } });
     Avisos.el.addEventListener("pointerleave", e => { if (e.pointerType === "mouse") { Avisos.abierto = false; Avisos.lista.forEach(x => x.sigue()); ordenaAvisos(); } });
     document.body.append(Avisos.el);
   }
   const dur = accion ? 8000 : error ? 6000 : 3200;
-  const t = h("li", { class: "toast" + (error ? " error" : "") + (accion ? " con-accion" : ""), role: error ? "alert" : "status", "aria-live": error ? "assertive" : "polite", "data-entra": "" },
+  const t = h("div", { class: "toast" + (error ? " error" : "") + (accion ? " con-accion" : ""), role: error ? "alert" : "status", "aria-live": error ? "assertive" : "polite", "data-entra": "" },
     h("span", { class: "toast-txt", text: msg }),
     accion ? h("button", { type: "button", class: "toast-accion", onclick: () => { quita(); accion.fn(); }, text: accion.texto }) : null,
     h("button", { type: "button", class: "toast-x", "aria-label": "Cerrar aviso", onclick: () => quita(), text: "×" }));
@@ -3805,7 +3697,7 @@ function pinta() {
   v.dataset.vista = UI.tab;
   if (UI.cargado && !UI.abriendo) fijaPUsPendientes();
   if (!UI.cargado || UI.abriendo) { v.replaceChildren(h("p", { class: "muted", text: UI.abriendo ? "Abriendo la obra…" : "Cargando tus obras…" })); return; }
-  const vistas = { obras: vObras, inicio: vInicio, importar: vImportar, presupuesto: vPresupuesto, tarjetas: vTarjetas, auxiliares: vAuxiliares, insumos: vInsumos, manoobra: vManoObra, explosion: vExplosion, referencia: vReferencia, factores: vFactores, estimaciones: vEstimaciones, revision: vRevision, programa: vPrograma, cambios: vCambios, soporte: vSoporte, escalatorias: vEscalatorias, cotizaciones: vCotizaciones, plantillas: vPlantillas, inventario: vInventario, parametros: vParametros, datos: vDatos };
+  const vistas = { obras: vObras, inicio: vInicio, importar: vImportar, presupuesto: vPresupuesto, tarjetas: vTarjetas, auxiliares: vAuxiliares, insumos: vInsumos, manoobra: vManoObra, explosion: vExplosion, referencia: vReferencia, factores: vFactores, estimaciones: vEstimaciones, revision: vRevision, cambios: vCambios, soporte: vSoporte, cotizaciones: vCotizaciones, plantillas: vPlantillas, inventario: vInventario, parametros: vParametros, datos: vDatos };
   try {
     if (!["obras", "importar"].includes(UI.tab) && !UI.obraId) { v.replaceChildren(vSinObra()); return; }
     v.replaceChildren(vistas[UI.tab]());
@@ -3857,9 +3749,9 @@ async function cargarEjemplo() {
 }
 function vObras() {
   const obras = Object.values(Store.indice).sort((a, b) => String(b.actualizado || "").localeCompare(String(a.actualizado || "")));
-  const tarjetaObra = m => h("div", { class: "obra-card" + (m.id === UI.obraId ? " activa" : ""), role: "button", tabindex: "0",
-    onclick: e => { if (!e.target.closest(".acciones")) abrirObra(m.id, "inicio"); },
-    onkeydown: e => { if (e.key === "Enter" && e.target === e.currentTarget) abrirObra(m.id, "inicio"); } },
+  /* toda la tarjeta abre la obra con el ratón o el dedo; con teclado se usa su botón «Abrir» (sin controles anidados) */
+  const tarjetaObra = m => h("div", { class: "obra-card" + (m.id === UI.obraId ? " activa" : ""),
+    onclick: e => { if (!e.target.closest(".acciones")) abrirObra(m.id, "inicio"); } },
     h("div", { class: "obra-cab" },
       h("div", null, h("h2", { text: m.nombre || "Sin nombre" }), h("div", { class: "nota", text: [m.fecha, m.redondeo === "renglon" ? "redondeo por renglón" : null].filter(Boolean).join(" · ") })),
       m.id === UI.obraId ? h("span", { class: "chip MO", text: "ABIERTA" }) : icono("siguiente")),
@@ -4052,7 +3944,7 @@ function vTarjetas() {
   if (!S.conceptos[UI.selCon]) UI.selCon = cons[0]?.id || null;
   const M = crearMotor(S);
   const lista = h("div", { class: "panel" },
-    h("div", { class: "buscar" }, h("input", { class: "campo", id: "busca-con", placeholder: "Buscar concepto (" + cons.length + ")", value: UI.buscaCon, oninput: e => { UI.buscaCon = e.target.value; refrescaLista(); } })),
+    h("div", { class: "buscar" }, h("input", { class: "campo", id: "busca-con", "aria-label": "Buscar concepto", placeholder: "Buscar concepto (" + cons.length + ")", value: UI.buscaCon, oninput: e => { UI.buscaCon = e.target.value; refrescaLista(); } })),
     h("div", { class: "lista", id: "lista-con" }));
   function refrescaLista() {
     if (!$("#lista-con")) return;
@@ -4180,7 +4072,7 @@ function vAuxiliares() {
   const M = crearMotor(S);
   const costo = a => { try { return M.costoAux(a.id); } catch { return 0; } };
   const lista = h("div", { class: "panel" },
-    h("div", { class: "buscar" }, h("input", { class: "campo", id: "busca-aux", placeholder: "Buscar auxiliar o cuadrilla (" + auxs.length + ")", value: UI.buscaAux, oninput: e => { UI.buscaAux = e.target.value; refresca(); } })),
+    h("div", { class: "buscar" }, h("input", { class: "campo", id: "busca-aux", "aria-label": "Buscar auxiliar o cuadrilla", placeholder: "Buscar auxiliar o cuadrilla (" + auxs.length + ")", value: UI.buscaAux, oninput: e => { UI.buscaAux = e.target.value; refresca(); } })),
     h("div", { class: "lista", id: "lista-aux" }));
   function refresca() {
     const q = norm(UI.buscaAux);
@@ -4495,7 +4387,7 @@ function vCatalogoIns(esMO) {
         h("div", { class: "ins-herr" },
           esMO ? null : h("div", { class: "filtros", role: "group", "aria-label": "Vista" },
             [["fichas", "Fichas"], ["tabla", "Tabla"]].map(([v, t]) => h("button", { class: "filtro", "aria-pressed": UI.vistaIns === v ? "true" : "false", onclick: () => { UI.vistaIns = v; pinta(); }, text: t }))),
-          h("input", { class: "campo", id: "busca-ins", style: "max-width:260px", placeholder: esMO ? "Buscar clave u oficio" : "Buscar clave o descripción", value: UI[buscaK], oninput: e => { UI[buscaK] = e.target.value; refresca(); } }))),
+          h("input", { class: "campo", id: "busca-ins", "aria-label": "Buscar en el catálogo", style: "max-width:260px", placeholder: esMO ? "Buscar clave u oficio" : "Buscar clave o descripción", value: UI[buscaK], oninput: e => { UI[buscaK] = e.target.value; refresca(); } }))),
       cont));
 }
 
@@ -6001,7 +5893,7 @@ function vInventario() {
       h("div", { class: "cifra" }, h("label", { text: "Usado" }), h("div", { text: $$(usadoImp) })),
       h("div", { class: "cifra" }, h("label", { text: "Restante" }), h("div", { text: $$(presImp - usadoImp) }))),
     h("div", { class: "panel" },
-      h("div", { class: "cab" }, h("h2", { text: `${filas.length} insumos` }), h("input", { class: "campo", id: "inv-busca", style: "max-width:260px", placeholder: "Buscar insumo", value: I.busca, onchange: e => { I.busca = e.target.value; pinta(); } })),
+      h("div", { class: "cab" }, h("h2", { text: `${filas.length} insumos` }), h("input", { class: "campo", id: "inv-busca", "aria-label": "Buscar insumo en el inventario", style: "max-width:260px", placeholder: "Buscar insumo", value: I.busca, onchange: e => { I.busca = e.target.value; pinta(); } })),
       h("div", { class: "tabla-caja" }, h("table", null,
         h("thead", null, h("tr", null, h("th", { text: "Clave" }), h("th", { text: "Insumo" }), h("th", { text: "Unidad" }), h("th", { class: "n", text: "Presupuestado" }), h("th", { class: "n", text: "Usado" }),
           h("th", { class: "n", text: "Restante" }), h("th", { text: "% usado" }), h("th", { class: "n", text: "Recibido en obra" }), h("th", { class: "n", text: "Existencia" }))),
@@ -6270,7 +6162,7 @@ function vReferencia() {
       h("p", { class: "nota", style: "padding:0 16px 12px", text: notaRef })),
     h("div", { class: "panel", style: "margin-top:16px" },
       h("div", { class: "cab" }, h("h2", { text: "Buscar en el tabulador (" + Ref.motor.total.toLocaleString("es-MX") + " conceptos)" }),
-        h("input", { class: "campo", id: "ref-q", style: "max-width:360px", placeholder: "Concepto o clave, ej. firme de concreto 200 kg/cm2", value: UI.refBusca, onchange: e => { UI.refBusca = e.target.value; pinta(); setTimeout(() => $("#ref-q")?.focus(), 0); } })),
+        h("input", { class: "campo", id: "ref-q", "aria-label": "Buscar en los precios de referencia", style: "max-width:360px", placeholder: "Concepto o clave, ej. firme de concreto 200 kg/cm2", value: UI.refBusca, onchange: e => { UI.refBusca = e.target.value; pinta(); setTimeout(() => $("#ref-q")?.focus(), 0); } })),
       h("div", { class: "cuerpo" }, q ? (resultados.length ? h("div", { class: "lista-ref" }, resultados.map(x => h("div", { class: "opcion-ref sin-boton" },
         h("div", { class: "k" }, h("span", { text: x.f.c + " · " + x.f.u }), h("span", { class: "num", text: $$(x.f.p) })),
         h("div", { class: "d", text: x.f.d }),
@@ -6411,7 +6303,7 @@ function vFactores() {
   const finPct = calculaFinanciamiento({ tasaAnual: F.fin.tasaAnual, mesesFinanciados: F.fin.mesesFinanciados, anticipo: o.anticipo });
   const total = factorSobrecosto({ ind: o.indirectos, fin: o.financiamiento, util: o.utilidad, cargos: o.cargosAdicionales });
   const panelFin = h("div", { class: "panel", style: "margin-top:16px" }, h("div", { class: "cab" }, h("h2", { text: "Financiamiento y utilidad" })), h("div", { class: "cuerpo form" },
-    h("p", { class: "nota", text: "Cálculo simplificado: tasa mensual × meses promedio que financias la obra × (1 − anticipo). El método completo usa el flujo de efectivo mes a mes del programa de obra." }),
+    h("p", { class: "nota", text: "Cálculo simplificado: tasa mensual × meses promedio que financias la obra × (1 − anticipo). El método completo usa el flujo de efectivo mes a mes de la obra." }),
     h("div", { class: "fila-form" },
       campoNum(F.fin, "tasaAnual", "Tasa anual (TIIE + puntos) (%)", { id: "f-tasa", pct: true }),
       campoNum(F.fin, "mesesFinanciados", "Meses promedio financiados", { id: "f-meses", nota: "Periodo de estimación ÷ 2 más días de trámite y pago, en meses." }),
@@ -6456,10 +6348,8 @@ const ICONOS = {
   parametros: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
   datos: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>',
   importar: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/>',
-  programa: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M17 14h-6M13 18H7M7 14h.01M17 18h.01"/>',
   cambios: '<path d="M8 3 4 7l4 4M4 7h16M16 21l4-4-4-4M20 17H4"/>',
   soporte: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3"/>',
-  escalatorias: '<path d="M22 7 13.5 15.5 8.5 10.5 2 17M16 7h6v6"/>',
   cotizaciones: '<path d="m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8M15 22v-4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v4M2 7h20"/>',
   plantillas: '<rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
   tmauto: '<rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8M12 17v4"/>',
@@ -6756,173 +6646,6 @@ function formaModal(titulo, campos, boton, intro) {
   });
 }
 const sinObraConceptos = (titulo, texto) => h("div", null, encabezado(titulo, null), h("div", { class: "vacio" }, h("h2", { text: "Primero arma el presupuesto" }), h("p", { text: texto })));
-const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
-function etiquetaSemana(inicio, n) {
-  const a = fechaUTC(inicio);
-  if (Number.isNaN(a)) return "S" + n;
-  const d = new Date(a + (n - 1) * 7 * DIA_MS);
-  return `${d.getUTCDate()} ${MESES[d.getUTCMonth()]}`;
-}
-const pctTxt1 = x => (x * 100).toFixed(1) + " %";
-
-/* =====================================================================
-   Programa de obra y curva S
-   ===================================================================== */
-UI.prog = { busca: "", partida: "" };
-function datosPrograma() {
-  const { M, pu } = puMapa();
-  const cons = Object.values(S.conceptos).sort(ordenConcepto);
-  const semanas = Math.min(260, Math.max(1, parseInt(S.obra.progSemanas, 10) || 12));
-  const primera = estimacionesOrdenadas()[0];
-  const inicio = S.obra.progInicio || primera?.inicio || hoy();
-  const items = cons.map(c => ({ c, pu: pu.get(c.id), importe: M.importe(c, pu.get(c.id)), semIni: c.semIni, semFin: c.semFin }));
-  const P = calculaPrograma(items, semanas);
-  const imps = importeEstimaciones(M);
-  const real = realPorSemana(imps.map(x => ({ inicio: x.e.inicio, fin: x.e.fin, importe: x.imp })), inicio, semanas);
-  const realTotal = real.reduce((a, b) => a + b, 0);
-  const semHoy = semanaDe(inicio, hoy());
-  return { M, cons, items, semanas, inicio, P, real, realTotal, semHoy, iva: S.obra.iva ?? 0.16 };
-}
-/* Curva S en SVG: barras = programado de la semana; líneas = % acumulado programado y real. */
-function curvaSVG(D) {
-  const W = 640, H = 270, L = 44, R = 12, T = 14, B = 34, iw = W - L - R, ih = H - T - B;
-  const n = D.semanas, bw = iw / n;
-  const maxM = Math.max(1, ...D.P.filas.map(f => f.monto));
-  const x = i => L + bw * i + bw / 2, yP = p => T + ih * (1 - p);
-  const corte = semanaCorte(D.real);
-  let ac = 0; const realPct = D.real.map(v => { ac += v; return D.P.total ? ac / D.P.total : 0; });
-  const barras = D.P.filas.map((f, i) => `<rect x="${(L + bw * i + bw * 0.18).toFixed(1)}" y="${(T + ih * (1 - f.monto / maxM * 0.55)).toFixed(1)}" width="${(bw * 0.64).toFixed(1)}" height="${(ih * f.monto / maxM * 0.55).toFixed(1)}" rx="3" class="cs-barra"/>`).join("");
-  const lineaP = D.P.filas.map((f, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${yP(f.pct).toFixed(1)}`).join("");
-  const ptsR = realPct.slice(0, corte).map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${yP(p).toFixed(1)}`).join("");
-  const puntosR = realPct.slice(0, corte).map((p, i) => `<circle cx="${x(i).toFixed(1)}" cy="${yP(p).toFixed(1)}" r="3.5" class="cs-pt"/>`).join("");
-  const grid = [0, .25, .5, .75, 1].map(p => `<line x1="${L}" x2="${W - R}" y1="${yP(p).toFixed(1)}" y2="${yP(p).toFixed(1)}" class="cs-grid"/><text x="${L - 6}" y="${(yP(p) + 4).toFixed(1)}" text-anchor="end" class="cs-txt">${Math.round(p * 100)}%</text>`).join("");
-  const paso = Math.max(1, Math.ceil(n / 10));
-  const ejeX = D.P.filas.map((f, i) => (i % paso === 0) ? `<text x="${x(i).toFixed(1)}" y="${H - 12}" text-anchor="middle" class="cs-txt">S${f.sem}</text>` : "").join("");
-  const hoyX = D.semHoy >= 1 && D.semHoy <= n ? `<line x1="${x(D.semHoy - 1).toFixed(1)}" x2="${x(D.semHoy - 1).toFixed(1)}" y1="${T}" y2="${T + ih}" class="cs-hoy"/>` : "";
-  return `<svg viewBox="0 0 ${W} ${H}" class="curva-s" role="img" aria-label="Curva S: avance programado contra real">${grid}${barras}${hoyX}<path d="${lineaP}" class="cs-prog"/>${ptsR ? `<path d="${ptsR}" class="cs-real"/>${puntosR}` : ""}${ejeX}</svg>`;
-}
-function ponSemanas(con, ini, fin) {
-  if (ini === null || fin === null) { delete con.semIni; delete con.semFin; }
-  else { con.semIni = ini; con.semFin = fin; }
-  Store.pon("conceptos", con);
-}
-function vPrograma() {
-  if (!Object.keys(S.conceptos).length) return sinObraConceptos("Programa y curva S", "El programa reparte el importe de cada concepto en las semanas de obra.");
-  const D = datosPrograma(), U = UI.prog;
-  const partidas = [...new Set(D.cons.map(c => c.partida || ""))].filter(Boolean).sort(natural);
-  const hayProg = D.items.some(i => i.semIni);
-  const qb = norm(U.busca);
-  const vis = D.items.filter(i => (!U.partida || (i.c.partida || "") === U.partida) && (!qb || norm(i.c.clave + " " + i.c.descripcion).includes(qb)));
-  const corte = semanaCorte(D.real);
-  const progHoy = D.semHoy >= 1 ? D.P.filas[Math.min(D.semHoy, D.semanas) - 1]?.pct || 0 : 0;
-  const realPct = D.P.total ? D.realTotal / D.P.total : 0;
-  const desv = realPct - progHoy;
-  const guardaParam = (k, v) => { S.obra[k] = v; Store.obra(); pinta(); };
-  const params = h("div", { class: "panel" }, h("div", { class: "cuerpo prog-params" },
-    h("label", { for: "prog-ini" }, "Inicio de obra", h("input", { class: "campo", id: "prog-ini", type: "date", value: S.obra.progInicio || D.inicio, onchange: e => { if (Number.isNaN(fechaUTC(e.target.value))) { toast("Fecha no válida", true); return; } guardaParam("progInicio", e.target.value); } })),
-    h("label", { for: "prog-sem" }, "Duración (semanas)", h("input", { class: "campo", id: "prog-sem", inputmode: "numeric", value: D.semanas, onchange: e => { const v = parseInt(e.target.value, 10); if (!(v >= 1 && v <= 260)) { toast("Usa entre 1 y 260 semanas", true); e.target.value = D.semanas; return; } guardaParam("progSemanas", v); } })),
-    h("div", { class: "acciones" },
-      h("button", { class: "btn", onclick: () => {
-        const d = marcaDeshacer();
-        for (const c of D.cons) ponSemanas(c, 1, D.semanas);
-        toast("Todos los conceptos repartidos en las " + D.semanas + " semanas", false, d); pinta();
-      }, text: "Todo parejo" }),
-      h("button", { class: "btn", disabled: partidas.length < 2 ? true : null, onclick: () => {
-        const d = marcaDeshacer();
-        const k = partidas.length, paso = D.semanas / k;
-        partidas.forEach((p, i) => { const a = Math.floor(i * paso) + 1, b = Math.max(a, Math.floor((i + 1) * paso)); for (const c of D.cons.filter(x => (x.partida || "") === p)) ponSemanas(c, a, b); });
-        for (const c of D.cons.filter(x => !x.partida)) ponSemanas(c, 1, D.semanas);
-        toast("Partidas programadas una tras otra", false, d); pinta();
-      }, text: "Partidas en secuencia" }),
-      h("button", { class: "btn peligro", disabled: hayProg ? null : true, onclick: async () => {
-        if (!(await confirmar("¿Borrar el programa?", "Se quitan las semanas de inicio y fin de todos los conceptos.", "Borrar programa"))) return;
-        const d = marcaDeshacer();
-        for (const c of D.cons) ponSemanas(c, null, null); toast("Programa borrado", false, d); pinta();
-      }, text: "Borrar" }))));
-  const cifras = h("div", { class: "cifras" },
-    h("div", { class: "cifra fuerte" }, h("label", { text: "Programado a hoy" }), h("div", { text: D.semHoy >= 1 && hayProg ? pctTxt1(progHoy) : "—" })),
-    h("div", { class: "cifra" }, h("label", { text: "Real (estimado)" }), h("div", { text: pctTxt1(realPct) })),
-    h("div", { class: "cifra" }, h("label", { text: "Desviación" }), h("div", { text: hayProg && D.semHoy >= 1 ? (desv >= 0 ? "+" : "") + (desv * 100).toFixed(1) + " pts" : "—" })),
-    h("div", { class: "cifra" }, h("label", { text: "Semana actual" }), h("div", { text: D.semHoy >= 1 ? (D.semHoy > D.semanas ? "Fuera de plazo" : D.semHoy + " de " + D.semanas) : "Aún no inicia" })));
-  const avisos = [];
-  if (D.P.sinProgramar > 0) avisos.push(`Hay ${$$(D.P.sinProgramar)} sin programar (conceptos sin semanas).`);
-  if (D.P.fuera > 0) avisos.push(`${$$(D.P.fuera)} están programados después de la semana ${D.semanas}.`);
-  if (D.realTotal && hayProg && corte && D.semHoy >= 1 && D.semHoy > corte + 1) avisos.push(`La última estimación llega hasta la semana ${corte}; vas ${D.semHoy - corte} semana(s) sin estimar.`);
-  const grafica = h("div", { class: "panel" }, h("div", { class: "cab" }, h("h2", { text: "Curva S" }),
-    h("div", { class: "leyenda" }, h("span", null, h("i", { class: "l-barra" }), "Programado por semana"), h("span", null, h("i", { class: "l-prog" }), "Acumulado programado"), h("span", null, h("i", { class: "l-real" }), "Acumulado real"))),
-    h("div", { class: "cuerpo" }, hayProg ? h("div", { class: "curva-caja" }) : h("p", { class: "muted", text: "Asigna semanas de inicio y fin a los conceptos (o usa «Todo parejo») para ver la curva." }),
-      avisos.length ? h("div", { class: "aviso", style: "margin-top:10px" }, avisos.map(a => h("div", { text: a }))) : null));
-  const caja = grafica.querySelector(".curva-caja"); if (caja) caja.innerHTML = curvaSVG(D);
-  const flujo = h("div", { class: "panel" }, h("div", { class: "cab" }, h("h2", { text: "Flujo de efectivo por semana" })),
-    h("div", { class: "tabla-caja" }, h("table", null,
-      h("thead", null, h("tr", null, h("th", { text: "Semana" }), h("th", { text: "Desde" }), h("th", { class: "n", text: "Programado" }), h("th", { class: "n", text: "Con IVA" }), h("th", { class: "n", text: "% acum." }), h("th", { class: "n", text: "Real" }), h("th", { class: "n", text: "% real acum." }))),
-      h("tbody", null, D.P.filas.map((f, i) => {
-        const racum = D.real.slice(0, i + 1).reduce((a, b) => a + b, 0);
-        return h("tr", { class: D.semHoy === f.sem ? "fila-hoy" : null },
-          h("td", { class: "mono", text: "S" + f.sem }), h("td", { text: etiquetaSemana(D.inicio, f.sem) }),
-          h("td", { class: "n num", text: $$(f.monto) }), h("td", { class: "n num", text: $$(f.monto * (1 + D.iva)) }), h("td", { class: "n num", text: pctTxt1(f.pct) }),
-          h("td", { class: "n num", text: i < corte ? $$(D.real[i]) : "—" }), h("td", { class: "n num", text: i < corte ? pctTxt1(D.P.total ? racum / D.P.total : 0) : "—" }));
-      })),
-      h("tfoot", null, h("tr", null, h("td", { colspan: 2, text: "Total" }), h("td", { class: "n num", text: $$(D.P.filas.reduce((a, f) => a + f.monto, 0)) }), h("td", { class: "n num", text: $$(D.P.filas.reduce((a, f) => a + f.monto, 0) * (1 + D.iva)) }), h("td", { colspan: 3 }))))));
-  const filas = vis.slice(0, 300).map(i => {
-    const c = i.c, a = c.semIni, b = c.semFin;
-    const guarda = () => {
-      const ini = num($("#pi-" + c.id).value), fin = num($("#pf-" + c.id).value);
-      if (ini === null && fin === null) { ponSemanas(c, null, null); repintaConservandoFoco(); return; }
-      const A = ini ?? fin, B = fin ?? ini;
-      if (Number.isNaN(A) || Number.isNaN(B) || !Number.isInteger(A) || !Number.isInteger(B) || A < 1 || B < A || B > D.semanas) { toast(`Usa semanas enteras entre 1 y ${D.semanas}, con el fin después del inicio`, true); $("#pi-" + c.id).value = a ?? ""; $("#pf-" + c.id).value = b ?? ""; return; }
-      ponSemanas(c, A, B); repintaConservandoFoco();
-    };
-    return h("tr", null,
-      h("td", { class: "mono", text: c.clave }), h("td", { class: "desc" }, c.descripcion, c.partida ? h("div", { class: "nota", text: c.partida }) : null),
-      h("td", { class: "n num", text: $$(i.importe) }),
-      h("td", { class: "n cant" }, h("input", { class: "dato", id: "pi-" + c.id, inputmode: "numeric", value: a ?? "", placeholder: "—", "aria-label": "Semana de inicio de " + c.clave, onchange: guarda })),
-      h("td", { class: "n cant" }, h("input", { class: "dato", id: "pf-" + c.id, inputmode: "numeric", value: b ?? "", placeholder: "—", "aria-label": "Semana de fin de " + c.clave, onchange: guarda })),
-      h("td", { class: "gantt-celda" }, a && b ? h("div", { class: "gantt" }, h("i", { style: `left:${((a - 1) / D.semanas * 100).toFixed(2)}%;width:${(Math.min(b, D.semanas) - a + 1) / D.semanas * 100}%` })) : null));
-  });
-  const lote = { ini: null, fin: null };
-  const concept = h("div", { class: "panel" }, h("div", { class: "cab" }, h("h2", { text: "Semanas de cada concepto" }),
-    h("div", { class: "acciones" },
-      partidas.length ? h("select", { class: "campo", "aria-label": "Partida", onchange: e => { U.partida = e.target.value; pinta(); } }, h("option", { value: "", text: "Todas las partidas" }), partidas.map(p => h("option", { value: p, selected: U.partida === p ? true : null, text: p }))) : null,
-      h("input", { class: "campo", id: "prog-busca", type: "search", placeholder: "Buscar concepto", style: "max-width:220px", value: U.busca, oninput: e => { U.busca = e.target.value; clearTimeout(U.t); U.t = setTimeout(() => { pinta(); const el = $("#prog-busca"); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }, 250); } }))),
-    h("div", { class: "cuerpo prog-lote" },
-      h("span", { text: `Aplicar a los ${vis.length} visibles: semana` }),
-      h("input", { class: "dato", id: "lote-ini", inputmode: "numeric", placeholder: "inicio", "aria-label": "Inicio para los visibles" }), h("span", { text: "a" }),
-      h("input", { class: "dato", id: "lote-fin", inputmode: "numeric", placeholder: "fin", "aria-label": "Fin para los visibles" }),
-      h("button", { class: "btn chico", onclick: () => {
-        const a = num($("#lote-ini").value), b = num($("#lote-fin").value);
-        if (!Number.isInteger(a) || !Number.isInteger(b) || a < 1 || b < a || b > D.semanas) { toast(`Usa semanas enteras entre 1 y ${D.semanas}`, true); return; }
-        const d = marcaDeshacer();
-        for (const i of vis) ponSemanas(i.c, a, b);
-        toast(vis.length + " concepto(s) programados", false, d); pinta();
-      }, text: "Aplicar" })),
-    h("div", { class: "tabla-caja" }, h("table", { class: "tabla-prog" },
-      h("thead", null, h("tr", null, h("th", { text: "Clave" }), h("th", { text: "Concepto" }), h("th", { class: "n", text: "Importe" }), h("th", { class: "n", text: "Sem. inicio" }), h("th", { class: "n", text: "Sem. fin" }), h("th", { text: "Barras" }))),
-      h("tbody", null, filas.length ? filas : h("tr", null, h("td", { colspan: 6, class: "muted", text: "Ningún concepto coincide." }))))),
-    vis.length > 300 ? h("p", { class: "nota", style: "padding:0 18px 14px", text: `Se muestran 300 de ${vis.length}; filtra por partida o busca para ver el resto.` }) : null);
-  return h("div", null,
-    encabezado("Programa y curva S", "Reparte cada concepto en semanas para sacar el flujo de efectivo y comparar el avance programado contra lo realmente estimado.",
-      h("button", { class: "btn", onclick: async () => { try { const X = await cargaXLSX(); await guardaArchivo("programa_" + nombreBase() + ".xlsx", xlsxBlob(X, exportaPrograma(X, D))); } catch (e) { toast(e.message, true); } }, text: "Exportar a Excel" })),
-    params, cifras, grafica, flujo, concept,
-    h("p", { class: "nota", style: "margin-top:12px", text: "El importe de cada concepto se reparte en partes iguales entre sus semanas. El avance real sale de las estimaciones: cada una reparte su importe entre los días de su periodo." }));
-}
-function exportaPrograma(XLSX, D) {
-  const wb = XLSX.utils.book_new();
-  const sem = Array.from({ length: D.semanas }, (_, i) => "S" + (i + 1));
-  const cab = ["Partida", "Clave", "Concepto", "Unidad", "Cantidad", "P.U.", "Importe", "Sem. inicio", "Sem. fin", ...sem];
-  const filas = [["PROGRAMA DE OBRA", S.obra.nombre || ""], ["Inicio", D.inicio, "Semanas", D.semanas], [], cab,
-    ...D.items.map(i => {
-      const r = repartoLineal(i.importe, i.semIni, i.semFin), por = new Array(D.semanas).fill(null);
-      for (const x of r) if (x.sem <= D.semanas) por[x.sem - 1] = x.monto;
-      return [i.c.partida || "", i.c.clave, i.c.descripcion, i.c.unidad, Number(i.c.cantidadObra) || 0, i.pu, i.importe, i.semIni ?? null, i.semFin ?? null, ...por];
-    })];
-  filas.push([], ["", "", "", "", "", "", "Programado", "", "", ...D.P.filas.map(f => f.monto)]);
-  filas.push(["", "", "", "", "", "", "Acumulado", "", "", ...D.P.filas.map(f => f.acum)]);
-  filas.push(["", "", "", "", "", "", "% acumulado", "", "", ...D.P.filas.map(f => f.pct)]);
-  filas.push(["", "", "", "", "", "", "Real", "", "", ...D.real]);
-  XLSX.utils.book_append_sheet(wb, hojaDesde(XLSX, filas, [14, 14, 50, 8, 11, 12, 14, 9, 9, ...sem.map(() => 12)]), "Programa");
-  return wb;
-}
 
 /* =====================================================================
    Cambios al contrato: aditivas, deductivas y conceptos extraordinarios
@@ -6990,7 +6713,7 @@ function vCambios() {
     lim > 0.25 ? "Rebasa el 25 % que la Ley de Obras Públicas (art. 59) fija como referencia para convenios sin justificación especial: revisa lo que dice tu contrato." : "Está dentro del 25 % de referencia de la Ley de Obras Públicas (art. 59); confirma el porcentaje que marca tu contrato.",
     R.extrasPendientes ? ` Hay ${$$(R.extrasPendientes)} en extraordinarios pendientes de autorizar.` : "");
   const panelContrato = h("div", { class: "panel" }, h("div", { class: "cab" }, h("h2", { text: "Conceptos del contrato" }),
-    h("input", { class: "campo", id: "cam-busca", type: "search", placeholder: "Buscar concepto", style: "max-width:240px", value: UI.cam.busca, oninput: e => { UI.cam.busca = e.target.value; clearTimeout(UI.cam.t); UI.cam.t = setTimeout(() => { pinta(); const el = $("#cam-busca"); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }, 250); } })),
+    h("input", { class: "campo", id: "cam-busca", "aria-label": "Buscar concepto", type: "search", placeholder: "Buscar concepto", style: "max-width:240px", value: UI.cam.busca, oninput: e => { UI.cam.busca = e.target.value; clearTimeout(UI.cam.t); UI.cam.t = setTimeout(() => { pinta(); const el = $("#cam-busca"); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }, 250); } })),
     h("div", { class: "tabla-caja" }, h("table", null,
       h("thead", null, h("tr", null, h("th", { text: "Clave" }), h("th", { text: "Concepto" }), h("th", { text: "Unidad" }), h("th", { class: "n", text: "Original" }), h("th", { class: "n", text: "Vigente" }), h("th", { class: "n", text: "Estimado" }), h("th", { text: "" }))),
       h("tbody", null, lista.slice(0, 250).map(c => {
@@ -7026,123 +6749,6 @@ function exportaCambios(XLSX, R, hist) {
     ["Fecha", "Tipo", "Clave", "Concepto", "Unidad", "Cantidad", "Monto", "Oficio", "Motivo"],
     ...hist.map(x => [x.fecha || "", x.tipo, x.c.clave, x.c.descripcion, x.c.unidad, x.cantidad, x.tipo === "deductiva" ? -x.monto : x.monto, x.oficio || "", x.nota || ""])];
   XLSX.utils.book_append_sheet(wb, hojaDesde(XLSX, filas, [12, 16, 12, 50, 8, 12, 16, 16, 40]), "Cambios");
-  return wb;
-}
-
-/* =====================================================================
-   Escalatorias: ajuste de costos con índices por grupo (materiales, mano de obra, maquinaria)
-   ===================================================================== */
-const GRUPOS_ESC = [["MAT", "Materiales"], ["MO", "Mano de obra"], ["EQ", "Maquinaria y equipo"]];
-const mesDeFecha = f => { const m = String(f || "").match(/^(\d{4})-(\d{2})/); return m ? m[1] + "-" + m[2] : null; };
-const mesTxt = m => { const x = String(m || "").match(/^(\d{4})-(\d{2})$/); return x ? MESES[+x[2] - 1] + " " + x[1] : "—"; };
-function datosEscalatoria() {
-  const o = Object.assign({}, OBRA_DEFAULT, S.obra), esc = S.obra.esc || {};
-  const M = crearMotor(S), cache = new Map();
-  const grupos = con => { if (!cache.has(con.id)) { let g = { MAT: 0, MO: 0, EQ: 0 }; try { g = costoPorGrupo(M.tarjeta(con)); } catch {} cache.set(con.id, g); } return cache.get(con.id); };
-  const sobre = factorSobrecosto({ ind: o.indirectos, fin: o.financiamiento, util: o.utilidad, cargos: o.cargosAdicionales });
-  const mesBase = mesDeTexto(esc.mesBase || "");
-  const serie = g => esc.series?.[g]?.datos;
-  /* índice base: el capturado a mano manda; si no, el de la serie en el mes base */
-  const base = {}, origenBase = {};
-  for (const [g] of GRUPOS_ESC) {
-    if (Number(esc.base?.[g]) > 0) { base[g] = Number(esc.base[g]); origenBase[g] = "manual"; }
-    else { base[g] = indiceDelMes(serie(g), mesBase); origenBase[g] = base[g] ? "serie" : null; }
-  }
-  const pctAnticipo = esc.descuentaAnticipo === false ? 0 : (Number(o.anticipo) || 0);
-  const filasEst = estimacionesOrdenadas().map(est => {
-    const c = calculaEstimacion(est);
-    const man = (esc.porEst || {})[est.id] || {};
-    const mes = mesDeTexto(man.mes || "") || mesDeFecha(est.fin || est.inicio);
-    const idx = {}, origen = {}, factores = {};
-    for (const [g] of GRUPOS_ESC) {
-      if (Number(man[g]) > 0) { idx[g] = Number(man[g]); origen[g] = "manual"; }
-      else { idx[g] = indiceDelMes(serie(g), mes); origen[g] = idx[g] ? "serie" : null; }
-      factores[g] = factorIndice(base[g], idx[g]);
-    }
-    const completo = GRUPOS_ESC.every(([g]) => Number.isFinite(factores[g]));
-    const filas = c.filas.filter(f => f.actual).map(f => ({ actual: f.actual, pu: f.pu, grupos: grupos(f.con) }));
-    const aj = ajusteEscalatoria(filas, factores, sobre);
-    const neto = aj.ajuste * (1 - pctAnticipo);
-    return { est, mes, importe: c.resumen.importe, factores, idx, man, origen, completo, aj, neto };
-  });
-  return { esc, filasEst, sobre, base, origenBase, mesBase, pctAnticipo };
-}
-async function leeSerie(g, nombre) {
-  const r = await formaModal("Serie del INEGI: " + nombre,
-    [{ k: "nombre", etq: "Nombre de la serie", tipo: "text", valor: S.obra.esc?.series?.[g]?.nombre || "", ayuda: "Ej. Actualización de costos de obras públicas – Edificación, o Materiales de construcción." },
-      { k: "texto", etq: "Pega aquí la tabla o el CSV", tipo: "area", req: true, ayuda: "Un renglón por mes: periodo y valor. Sirve el CSV que exporta el INEGI o copiar la tabla del sitio." }],
-    "Cargar serie", "En inegi.org.mx entra a Índices de precios › INPP base julio 2019 = 100 › Actualización de costos de las obras públicas, elige la serie que marca tu contrato y expórtala en CSV.");
-  if (!r) return;
-  const datos = parseSerieINEGI(r.texto);
-  const n = Object.keys(datos).length;
-  if (!n) { toast("No encontré meses con valores. Revisa que cada renglón tenga un periodo (2026/06) y un número.", true); return; }
-  const d = marcaDeshacer();
-  const esc = S.obra.esc = S.obra.esc || {};
-  esc.series = esc.series || {};
-  esc.series[g] = { nombre: r.nombre || "Serie INEGI", datos, cargada: hoy() };
-  Store.obra(); toast(`${n} meses cargados en ${nombre}`, false, d); pinta();
-}
-function vEscalatorias() {
-  if (!Object.keys(S.conceptos).length) return sinObraConceptos("Escalatorias", "El ajuste de costos se calcula sobre lo estimado en cada periodo.");
-  const esc = S.obra.esc = S.obra.esc || {};
-  esc.base = esc.base || {}; esc.porEst = esc.porEst || {}; esc.series = esc.series || {};
-  const D = datosEscalatoria();
-  const guarda = () => Store.obra();
-  const campoIdx = (id, valor, sugerido, onSet, etq) => h("input", { class: "dato", id, inputmode: "decimal", value: valor ?? "", placeholder: sugerido ? String(+sugerido.toFixed(4)) : "índice", "aria-label": etq,
-    onchange: e => { const v = num(e.target.value); if (Number.isNaN(v) || (v !== null && v <= 0)) { toast("Escribe un índice mayor que cero", true); e.target.value = valor ?? ""; return; } onSet(v); guarda(); repintaConservandoFoco(); } });
-  const rango = datos => { const k = Object.keys(datos || {}).sort(); return k.length ? `${k.length} meses: ${mesTxt(k[0])} a ${mesTxt(k[k.length - 1])}` : "Sin serie"; };
-  const panelSeries = h("div", { class: "panel" }, h("div", { class: "cab" }, h("h2", { text: "Índices del INEGI" })),
-    h("div", { class: "cuerpo" },
-      h("p", { class: "nota", style: "margin-bottom:10px", text: "La Ley de Obras Públicas (art. 58) pide calcular el ajuste con los índices de actualización de costos de obras públicas que publica el INEGI. Carga la serie de cada grupo y la app toma sola el índice de cada mes. Lo que captures a mano en la tabla manda sobre la serie." }),
-      h("div", { class: "series-esc" }, GRUPOS_ESC.map(([g, t]) => {
-        const se = esc.series[g];
-        return h("div", { class: "serie-fila" },
-          h("div", null, h("b", { text: t }), h("div", { class: "nota", text: se ? (se.nombre + " · " + rango(se.datos) + (se.cargada ? " · cargada el " + fechaCorta(se.cargada) : "")) : "Sin serie: captura los índices a mano o carga la serie." })),
-          h("div", { class: "acc-fila" },
-            h("button", { class: "btn chico" + (se ? "" : " primario"), onclick: () => leeSerie(g, t), text: se ? "Reemplazar" : "Cargar serie" }),
-            se ? h("button", { class: "btn chico", onclick: () => { const d = marcaDeshacer(); for (const [o] of GRUPOS_ESC) esc.series[o] = limpio(se); guarda(); toast("Serie copiada a los tres grupos", false, d); pinta(); }, text: "Usar en los tres" }) : null,
-            se ? h("button", { class: "btn chico", onclick: () => { const d = marcaDeshacer(); delete esc.series[g]; guarda(); toast("Serie quitada", false, d); pinta(); }, text: "Quitar" }) : null));
-      }))));
-  const base = h("div", { class: "panel" }, h("div", { class: "cab" }, h("h2", { text: "Mes e índices base" })),
-    h("div", { class: "cuerpo" }, h("p", { class: "nota", style: "margin-bottom:12px", text: "El mes base es el de la presentación y apertura de proposiciones (art. 58), salvo que tu contrato diga otra cosa." }),
-      h("div", { class: "fila-form" }, h("label", { for: "esc-mes" }, "Mes base", h("input", { class: "campo", id: "esc-mes", type: "month", value: D.mesBase || "", onchange: e => { esc.mesBase = e.target.value; guarda(); pinta(); } })),
-        GRUPOS_ESC.map(([g, t]) => h("label", { for: "esc-b-" + g }, "Índice base de " + t.toLowerCase(),
-          campoIdx("esc-b-" + g, esc.base[g], D.origenBase[g] === "serie" ? D.base[g] : null, v => { if (v === null) delete esc.base[g]; else esc.base[g] = v; }, "Índice base de " + t),
-          h("span", { class: "nota", style: "font-weight:400", text: D.origenBase[g] === "serie" ? "De la serie: " + D.base[g] : D.origenBase[g] === "manual" ? "Capturado a mano" : "Falta: carga la serie o captúralo" })))),
-      h("label", { class: "casilla", style: "margin-top:12px" }, h("input", { type: "checkbox", checked: esc.descuentaAnticipo === false ? null : true, onchange: e => { esc.descuentaAnticipo = e.target.checked; guarda(); pinta(); } }),
-        `Descontar el anticipo (${((Number(S.obra.anticipo) || 0) * 100).toFixed(1)} % en Parámetros): el art. 58 afecta el ajuste en el mismo porcentaje que el anticipo concedido`)));
-  const tot = D.filasEst.reduce((a, x) => a + (x.completo ? x.neto : 0), 0);
-  const cifras = h("div", { class: "cifras" },
-    h("div", { class: "cifra fuerte" }, h("label", { text: "Ajuste acumulado" + (D.pctAnticipo ? " (neto de anticipo)" : "") }), h("div", { text: $$(tot) })),
-    h("div", { class: "cifra" }, h("label", { text: "Estimaciones con ajuste" }), h("div", { text: D.filasEst.filter(x => x.completo).length + " de " + D.filasEst.length })),
-    h("div", { class: "cifra" }, h("label", { text: "Factor de sobrecosto" }), h("div", { text: D.sobre.toFixed(4) })));
-  if (!D.filasEst.length) return h("div", null, encabezado("Escalatorias", null), panelSeries, base, h("div", { class: "vacio" }, h("h2", { text: "Primero crea una estimación" }), h("p", { text: "El ajuste de costos se calcula sobre el importe estimado de cada periodo." }), h("button", { class: "btn primario", onclick: () => ir("estimaciones"), text: "Ir a estimaciones" })));
-  const tabla = h("div", { class: "panel" }, h("div", { class: "cab" }, h("h2", { text: "Ajuste por estimación" }),
-    h("button", { class: "btn", onclick: async () => { try { const X = await cargaXLSX(); await guardaArchivo("escalatorias_" + nombreBase() + ".xlsx", xlsxBlob(X, exportaEscalatorias(X, D))); } catch (e) { toast(e.message, true); } }, text: "Exportar a Excel" })),
-    h("div", { class: "tabla-caja" }, h("table", { class: "tabla-esc" },
-      h("thead", null, h("tr", null, h("th", { text: "Est." }), h("th", { text: "Mes" }), h("th", { class: "n", text: "Importe" }),
-        GRUPOS_ESC.map(([, t]) => h("th", { class: "n", text: "Índice " + t.toLowerCase() })), h("th", { class: "n", text: "Ajuste" }), h("th", { class: "n", text: "%" }))),
-      h("tbody", null, D.filasEst.map(x => h("tr", null,
-        h("td", { class: "mono", text: x.est.numero }),
-        h("td", null, h("input", { class: "dato izq", type: "month", value: x.man.mes || x.mes || "", "aria-label": "Mes de ejecución de la estimación " + x.est.numero, title: "Mes de ejecución; por omisión, el del fin del periodo",
-          onchange: e => { const o = esc.porEst[x.est.id] = esc.porEst[x.est.id] || {}; if (e.target.value) o.mes = e.target.value; else delete o.mes; guarda(); repintaConservandoFoco(); } })),
-        h("td", { class: "n num", text: $$(x.importe) }),
-        GRUPOS_ESC.map(([g, t]) => h("td", { class: "n cant" },
-          campoIdx(`esc-${x.est.id}-${g}`, x.man[g], x.origen[g] === "serie" ? x.idx[g] : null, v => { const o = esc.porEst[x.est.id] = esc.porEst[x.est.id] || {}; if (v === null) delete o[g]; else o[g] = v; }, `Índice de ${t} en la estimación ${x.est.numero}`),
-          h("div", { class: "nota", text: Number.isFinite(x.factores[g]) ? "× " + x.factores[g].toFixed(4) + (x.origen[g] === "serie" ? " · serie" : "") : (D.base[g] ? "sin índice de " + mesTxt(x.mes) : "falta base") }))),
-        h("td", { class: "n num", text: x.completo ? $$(x.neto) : "—" }), h("td", { class: "n num", text: x.completo && x.importe ? (x.neto / x.importe * 100).toFixed(2) + " %" : "—" })))))));
-  return h("div", null, encabezado("Escalatorias", "Ajuste de costos de cada estimación: índice del mes de ejecución entre el índice base, por grupo de insumos, aplicado al costo directo. Indirectos, financiamiento y utilidad conservan sus porcentajes (art. 58)."),
-    panelSeries, base, cifras, tabla,
-    h("div", { class: "aviso", style: "margin-top:14px" }, h("b", { text: "Sobre el token del INEGI: " }), "no hace falta. La app no puede consultar sitios externos desde aquí, así que se cargan las series exportadas del INEGI y todo lo demás se calcula solo. Si un mes todavía no está publicado, la app lo deja en blanco en lugar de inventarlo. El método (por grupos o por relación de insumos) y los índices exactos los define tu contrato y el art. 57 de la Ley de Obras Públicas."));
-}
-function exportaEscalatorias(XLSX, D) {
-  const wb = XLSX.utils.book_new(), esc = D.esc;
-  const filas = [["AJUSTE DE COSTOS", S.obra.nombre || ""], ["Mes base", D.mesBase || ""], ["Índices base", ...GRUPOS_ESC.map(([g, t]) => t + ": " + (D.base[g] ?? ""))],
-    ["Series", ...GRUPOS_ESC.map(([g, t]) => t + ": " + (esc.series?.[g]?.nombre || "a mano"))], ["Anticipo descontado", D.pctAnticipo], [],
-    ["Estimación", "Mes", "Importe", ...GRUPOS_ESC.map(([, t]) => "Índice " + t), ...GRUPOS_ESC.map(([, t]) => "Factor " + t), "Ajuste materiales", "Ajuste mano de obra", "Ajuste maquinaria", "Ajuste bruto", "Ajuste neto"],
-    ...D.filasEst.map(x => [x.est.numero, x.mes || "", x.importe, ...GRUPOS_ESC.map(([g]) => x.idx[g] ?? ""), ...GRUPOS_ESC.map(([g]) => Number.isFinite(x.factores[g]) ? x.factores[g] : ""),
-      ...(x.completo ? [x.aj.porGrupo.MAT, x.aj.porGrupo.MO, x.aj.porGrupo.EQ, x.aj.ajuste, x.neto] : ["", "", "", "", ""])])];
-  XLSX.utils.book_append_sheet(wb, hojaDesde(XLSX, filas, [12, 10, 16, 14, 14, 14, 12, 12, 12, 16, 16, 16, 16, 16]), "Escalatorias");
   return wb;
 }
 
@@ -7643,7 +7249,7 @@ function vCotizaciones() {
     cifras,
     h("div", { class: "panel" }, h("div", { class: "cab" }, h("h2", { text: `${vis.length} insumo(s)` }),
       h("div", { class: "acciones" }, h("div", { class: "filtros" }, filtros.map(([k, t]) => h("button", { class: "filtro", "aria-pressed": C.filtro === k ? "true" : "false", onclick: () => { C.filtro = k; pinta(); }, text: t }))),
-        h("input", { class: "campo", id: "cot-busca", type: "search", placeholder: "Buscar insumo", style: "max-width:220px", value: C.busca, oninput: e => { C.busca = e.target.value; clearTimeout(C.t); C.t = setTimeout(() => { pinta(); const el = $("#cot-busca"); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }, 250); } }))),
+        h("input", { class: "campo", id: "cot-busca", "aria-label": "Buscar insumo en cotizaciones", type: "search", placeholder: "Buscar insumo", style: "max-width:220px", value: C.busca, oninput: e => { C.busca = e.target.value; clearTimeout(C.t); C.t = setTimeout(() => { pinta(); const el = $("#cot-busca"); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }, 250); } }))),
       h("div", { class: "tabla-caja" }, h("table", null,
         h("thead", null, h("tr", null, h("th", { text: "Clave" }), h("th", { text: "Insumo" }), h("th", { text: "Unidad" }), h("th", { class: "n", text: "Precio en tarjetas" }), h("th", { text: "Actualizado" }), h("th", { class: "n", text: "Mejor cotización" }), h("th", { text: "" }))),
         h("tbody", null, filas.length ? filas : h("tr", null, h("td", { colspan: 7, class: "muted", text: "Ningún insumo coincide." }))))),
@@ -7662,60 +7268,34 @@ async function resumenPDF() {
     const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), m = 48;
     const t = x => String(x ?? "").replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/–|—/g, "-");
     const money = x => $$(x).replace(/ /g, " ");
-    const D = datosPrograma();
-    const { pu } = puMapa();
+    const { M, pu } = puMapa();
     const R = resumenCambios(Object.values(S.conceptos), c => pu.get(c.id));
     const ests = estimacionesOrdenadas();
-    const estimado = D.realTotal;
-    const hayProg = D.items.some(i => i.semIni);
-    const progHoy = D.semHoy >= 1 && hayProg ? D.P.filas[Math.min(D.semHoy, D.semanas) - 1]?.pct || 0 : null;
+    const imps = importeEstimaciones(M);
+    const estimado = imps.reduce((a, x) => a + x.imp, 0);
     const empresa = S.obra.empresa || Store.ajustes?.empresa || "";
-    // Encabezado
-    doc.setFillColor(255, 212, 0); doc.rect(0, 0, W, 8, "F");
+    // Encabezado (naranja de la marca)
+    doc.setFillColor(249, 115, 22); doc.rect(0, 0, W, 8, "F");
     doc.setTextColor(0); doc.setFont("helvetica", "bold"); doc.setFontSize(9); doc.text(t(empresa).toUpperCase(), m, 34);
     doc.setFontSize(18); doc.text(doc.splitTextToSize(t(S.obra.nombre || "Obra"), W - 2 * m).slice(0, 2), m, 58);
     doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.setTextColor(90);
     doc.text(t([S.obra.municipio, "Resumen al " + fechaCorta(hoy())].filter(Boolean).join(" · ")), m, 94);
     // Cifras
-    const tarjetas = [["Monto vigente", money(R.vigente)], ["Estimado a la fecha", money(estimado)], ["Avance financiero", R.vigente ? (estimado / R.vigente * 100).toFixed(1) + " %" : "-"], ["Programado a hoy", progHoy === null ? "-" : (progHoy * 100).toFixed(1) + " %"]];
-    const cw = (W - 2 * m - 3 * 10) / 4;
+    const tarjetas = [["Monto vigente", money(R.vigente)], ["Estimado a la fecha", money(estimado)], ["Avance financiero", R.vigente ? (estimado / R.vigente * 100).toFixed(1) + " %" : "-"]];
+    const cw = (W - 2 * m - 2 * 10) / 3;
     tarjetas.forEach(([a, b], i) => {
       const x = m + i * (cw + 10);
-      doc.setFillColor(i === 0 ? 255 : 244, i === 0 ? 212 : 244, i === 0 ? 0 : 245); doc.roundedRect(x, 110, cw, 52, 8, 8, "F");
+      doc.setFillColor(...(i === 0 ? [255, 237, 213] : [244, 244, 245])); doc.roundedRect(x, 110, cw, 52, 8, 8, "F");
       doc.setTextColor(60); doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); doc.text(a.toUpperCase(), x + 8, 125);
-      doc.setTextColor(0); doc.setFont("helvetica", "bold"); doc.setFontSize(i < 2 ? 10.5 : 14); doc.text(b, x + 8, 148);
+      doc.setTextColor(0); doc.setFont("helvetica", "bold"); doc.setFontSize(i < 2 ? 11.5 : 14); doc.text(b, x + 8, 148);
     });
-    // Curva S dibujada a mano
     let y = 190;
-    doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.setTextColor(0); doc.text("Curva S", m, y); y += 10;
-    if (hayProg) {
-      const gx = m + 30, gy = y + 6, gw = W - 2 * m - 36, gh = 170;
-      doc.setDrawColor(215); doc.setLineWidth(0.5); doc.setFontSize(7); doc.setTextColor(120);
-      [0, .25, .5, .75, 1].forEach(p => { const yy = gy + gh * (1 - p); doc.line(gx, yy, gx + gw, yy); doc.text(Math.round(p * 100) + "%", gx - 5, yy + 2.5, { align: "right" }); });
-      const n = D.semanas, bw = gw / n, maxM = Math.max(1, ...D.P.filas.map(f => f.monto));
-      doc.setFillColor(232, 232, 235);
-      D.P.filas.forEach((f, i) => { const bh = gh * 0.5 * f.monto / maxM; doc.rect(gx + bw * i + bw * 0.2, gy + gh - bh, bw * 0.6, bh, "F"); });
-      const px = i => gx + bw * i + bw / 2, py = p => gy + gh * (1 - p);
-      doc.setDrawColor(0); doc.setLineWidth(1.2); doc.setLineDashPattern([4, 3], 0);
-      D.P.filas.forEach((f, i) => { if (i) doc.line(px(i - 1), py(D.P.filas[i - 1].pct), px(i), py(f.pct)); });
-      doc.setLineDashPattern([], 0);
-      let ac = 0; const rp = D.real.map(v => { ac += v; return D.P.total ? ac / D.P.total : 0; }), corte = semanaCorte(D.real);
-      doc.setDrawColor(255, 212, 0); doc.setLineWidth(2.6);
-      for (let i = 1; i < corte; i++) doc.line(px(i - 1), py(rp[i - 1]), px(i), py(rp[i]));
-      doc.setFillColor(255, 212, 0); doc.setDrawColor(0); doc.setLineWidth(0.6);
-      for (let i = 0; i < corte; i++) doc.circle(px(i), py(rp[i]), 2.6, "FD");
-      doc.setTextColor(120); doc.setFontSize(7);
-      const paso = Math.max(1, Math.ceil(n / 12)); D.P.filas.forEach((f, i) => { if (i % paso === 0) doc.text("S" + f.sem, px(i), gy + gh + 11, { align: "center" }); });
-      y = gy + gh + 28;
-      doc.setFontSize(7.5); doc.setTextColor(60); doc.setLineWidth(1.2); doc.setDrawColor(0); doc.setLineDashPattern([4, 3], 0); doc.line(gx, y, gx + 20, y); doc.setLineDashPattern([], 0); doc.text("Programado", gx + 26, y + 2.5);
-      doc.setDrawColor(255, 212, 0); doc.setLineWidth(2.6); doc.line(gx + 100, y, gx + 120, y); doc.text("Real (estimado)", gx + 126, y + 2.5);
-      y += 22;
-    } else { doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.setTextColor(90); doc.text("Sin programa de obra capturado.", m, y + 14); y += 34; }
+    doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.setTextColor(0); doc.text("Estimaciones", m, y); y += 6;
     // Estimaciones y cambios
     doc.autoTable({
       startY: y, margin: { left: m, right: m }, theme: "plain",
       head: [["Estimación", "Periodo", "Importe", "Acumulado"]],
-      body: (() => { let ac = 0; const M2 = crearMotor(S); return importeEstimaciones(M2).map(x => { ac += 0; return [x.e.numero, `${fechaCorta(x.e.inicio)} - ${fechaCorta(x.e.fin)}`, money(x.imp), money(x.acumulado)]; }); })(),
+      body: imps.map(x => [x.e.numero, `${fechaCorta(x.e.inicio)} - ${fechaCorta(x.e.fin)}`, money(x.imp), money(x.acumulado)]),
       styles: { fontSize: 8, cellPadding: 4, textColor: 0 }, headStyles: { fontStyle: "bold", fillColor: [244, 244, 245] }, columnStyles: { 2: { halign: "right" }, 3: { halign: "right" } },
     });
     y = (doc.lastAutoTable ? doc.lastAutoTable.finalY : y) + 20;
