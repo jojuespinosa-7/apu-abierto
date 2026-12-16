@@ -1,7 +1,7 @@
 /* APU Abierto: service worker para abrir sin internet.
    - Archivos propios: primero la red (para recibir actualizaciones), si no hay, la copia guardada.
    - Librerías y fuentes de CDN: primero la copia guardada, si no hay, la red (y se guarda). */
-const VERSION = "apu-abierto-v3";
+const VERSION = "apu-abierto-v4";
 const PROPIOS = [
   "./", "./index.html", "./manifest.webmanifest",
   "./iconos/icono.svg", "./iconos/icono-192.png", "./iconos/icono-512.png",
