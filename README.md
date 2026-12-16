@@ -42,8 +42,11 @@ Es un solo archivo `index.html` con JavaScript sin framework. No hay que compila
 | `manifest.webmanifest` | Nombre, colores e íconos para instalarla |
 | `sw.js` | Guarda la app y sus librerías para abrir sin internet |
 | `iconos/` | Logo (matriz desfasada) en varios tamaños |
+| `tests/` | Pruebas del motor de cálculo, estimaciones y lectura de números |
 
 Para probarla en tu computadora: `python3 -m http.server` en esta carpeta y abre http://localhost:8000.
+
+Pruebas: `npm test` (Node 18 o más nuevo, sin instalar nada). Cargan los bloques de cálculo directamente de `index.html` y corren solas en GitHub en cada cambio.
 
 Al publicar cambios grandes, sube el número de `VERSION` en `sw.js` para que los teléfonos descarguen la versión nueva.
 
