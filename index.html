@@ -4665,14 +4665,8 @@ const FICHA = (() => {
     if (g.roundRect) g.roundRect(x, y, w, hh, r); else g.rect(x, y, w, hh);
     g.fill();
   }
-  /* La matriz desfasada de APU/abierto (viewBox 32). */
-  function iso(g, x, y, tam) {
-    const k = tam / 32;
-    rect(g, x + 3 * k, y + 11 * k, 8.5 * k, 8.5 * k, 1.6 * k, TINTA);
-    rect(g, x + 3 * k, y + 21.5 * k, 8.5 * k, 8.5 * k, 1.6 * k, TINTA);
-    rect(g, x + 13.5 * k, y + 21.5 * k, 8.5 * k, 8.5 * k, 1.6 * k, TINTA);
-    rect(g, x + 17 * k, y + 3 * k, 10 * k, 10 * k, 1.8 * k, NARANJA);
-  }
+  /* El logo de APU/abierto: la A con travesaño naranja. */
+  function iso(g, x, y, tam) { dibujaLogoA(g, x, y, tam, TINTA); }
   function marcaAPU(g, xDer, y) {
     f(g, 700, 22); const wA = g.measureText("APU").width;
     f(g, 400, 22); const wS = g.measureText("/").width, wB = g.measureText("abierto").width;
@@ -7182,6 +7176,15 @@ function ubicacionGPS() {
   });
 }
 const cargaImg = src => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error("No pude leer la imagen")); i.src = src; });
+/* Logo de APU Abierto (la A blanca o tinta con la barra naranja) en un lienzo, en un cuadro de lado tam. */
+function dibujaLogoA(g, x, y, tam, colorA) {
+  const k = tam / 344;
+  g.save(); g.translate(x, y); g.scale(k, k); g.translate(-84, -84);
+  g.fillStyle = colorA; g.fill(new Path2D("M256 104L404 408H344L256 222L168 408H108Z"));
+  g.strokeStyle = "#F97316"; g.lineWidth = 40; g.lineCap = "round";
+  g.beginPath(); g.moveTo(150, 336); g.lineTo(362, 276); g.stroke();
+  g.restore();
+}
 /* Dibuja la banda técnica al pie de la foto: logo, concepto, medición, fecha y hora, ubicación y obra. */
 function dibujaMarcaAgua(cx, w, hh, m, logo) {
   const s = Math.max(11, Math.round(Math.min(w, hh * 1.4) * 0.026));
@@ -7197,10 +7200,8 @@ function dibujaMarcaAgua(cx, w, hh, m, logo) {
     cx.fillStyle = "#fff"; cx.fillRect(pad - 3, y0 + (alto - lh) / 2 - 3, lw + 6, lh + 6);
     cx.drawImage(logo, pad, y0 + (alto - lh) / 2, lw, lh); xT = pad + lw + pad;
   } else {
-    /* matriz desfasada de APU Abierto */
-    const b = lado * 0.42, g = lado * 0.12, lx = pad, ly = y0 + (alto - lado) / 2 + b * 0.18;
-    cx.fillStyle = "#FAFAFA"; cx.fillRect(lx, ly, b, b); cx.fillRect(lx, ly + b + g, b, b); cx.fillRect(lx + b + g, ly + b + g, b, b);
-    cx.fillStyle = "#F97316"; cx.fillRect(lx + b + g + b * 0.18, ly - b * 0.18, b, b);
+    /* logo de APU Abierto: la A con travesaño */
+    dibujaLogoA(cx, pad, y0 + (alto - lado) / 2, lado, "#FAFAFA");
     xT = pad + lado + pad;
   }
   cx.textBaseline = "top";
