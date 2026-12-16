@@ -2314,6 +2314,74 @@ const IMP = (() => {
   }
 
   /* ------------------------------------------------------------------
+     Excel de presupuesto (catálogo): Código, Concepto, Unidad, Cantidad,
+     P. Unitario, Importe. Partidas anidadas (renglón con código y nombre sin
+     números, cerradas por su renglón "TOTAL …") y totales al final.
+     ------------------------------------------------------------------ */
+  function leerPresupuestoHoja(filas, nombre) {
+    const R = { origen: "Excel · " + nombre, analisis: [], params: {}, avisos: [], encabezado: {}, presupuesto: { totales: [] } };
+    const P = R.presupuesto, enc = R.encabezado;
+    const may = c => sinAcentos(limpia(c)).toUpperCase();
+    let ih = -1, col = null;
+    for (let i = 0; i < Math.min(filas.length, 60) && ih < 0; i++) {
+      const t = (filas[i] || []).map(may);
+      const pos = p => t.findIndex(p);
+      const c = { a: pos(x => x === "CODIGO" || x === "CLAVE"), b: pos(x => x.startsWith("CONCEPTO") || x.startsWith("DESCRIPCION")), unidad: pos(x => x.startsWith("UNIDAD") || x === "U" || x === "UD"),
+        cantidad: pos(x => x.startsWith("CANTIDAD")), precio: pos(x => x.startsWith("P. UNITARIO") || x.startsWith("P.U") || x.startsWith("PRECIO")), importe: pos(x => x.startsWith("IMPORTE") || x === "TOTAL") };
+      if (c.a >= 0 && c.b >= 0 && c.unidad >= 0 && c.cantidad >= 0 && c.precio >= 0 && !t.some(x => /^OP\.?$/.test(x))) { ih = i; col = c; }
+    }
+    if (ih < 0) return R;
+    const etiquetas = { "OBRA": "obra", "CLIENTE": "cliente", "DEPENDENCIA": "cliente", "CONCURSO NO": "concurso", "CONCURSO NO.": "concurso", "LICITACION": "concurso", "FECHA": "fecha", "LUGAR": "lugar", "CIUDAD": "ciudad", "MUNICIPIO": "ciudad", "UBICACION": "lugar" };
+    for (const fila of filas.slice(0, ih)) (fila || []).forEach((c, k) => {
+      const clave = etiquetas[may(c).replace(/:$/, "")];
+      if (!clave || enc[clave] !== undefined) return;
+      const v = fila.slice(k + 1).find(x => x !== null && x !== undefined && limpia(x) !== "" && limpia(x) !== "0");
+      if (v !== undefined) enc[clave] = clave === "fecha" ? fechaISO(v) : limpia(String(v).replace(/_x000d_/gi, " ")).replace(/^[,\s]+/, "");
+    });
+    const pila = [];
+    let act = null;
+    for (const f of filas.slice(ih + 1)) {
+      const fila = f || [];
+      const a = limpia(fila[col.a]), b = limpia(fila[col.b]);
+      const cantidad = numero(fila[col.cantidad]), pu = numero(fila[col.precio]), importe = col.importe >= 0 ? numero(fila[col.importe]) : null;
+      const A = may(a), B = may(b);
+      if (!a && !b) continue;
+      if (/^(SUB)?TOTAL\b|^I\.?V\.?A\.?\b/.test(A)) {
+        const valor = importe ?? fila.map(numero).filter(x => x !== null).pop() ?? null;
+        if (valor !== null) P.totales.push({ texto: a.replace(/:$/, ""), valor });
+        act = null; continue;
+      }
+      if (/^(SUB)?TOTAL\b/.test(B)) { // cierra la partida de ese código
+        const i = pila.map(p => p.codigo).lastIndexOf(a);
+        if (i >= 0) pila.length = i; else if (pila.length) pila.pop();
+        act = null; continue;
+      }
+      if (cantidad !== null && pu !== null && b) {
+        const imp = importe ?? r2(cantidad * pu);
+        act = { clave: a, descripcion: b, unidad: limpia(fila[col.unidad]), renglones: [], cantidadObra: cantidad, partida: pila.length ? pila[pila.length - 1].nombre : "",
+          cdDoc: null, puDoc: pu, soloPU: true, importeDoc: imp };
+        if (!a) R.avisos.push(`Concepto sin código: “${b.slice(0, 50)}…”`);
+        if (Math.abs(r2(cantidad * pu) - r2(imp)) > 0.011) R.avisos.push(`${a || "?"}: ${cantidad} × $${pu} da $${r2(cantidad * pu)}, el documento dice $${imp}`);
+        R.analisis.push(act); continue;
+      }
+      if (a && b && cantidad === null && pu === null) { pila.push({ codigo: a, nombre: limpia(a + " " + b) }); act = null; continue; }
+      if (!a && b && act && cantidad === null && pu === null && !/^\(\*/.test(b)) act.descripcion = limpia(act.descripcion + " " + b);
+    }
+    const sinIva = P.totales.find(x => /sin\s+i\.?v\.?a|antes\s+de\s+i\.?v\.?a/i.test(x.texto));
+    const iva = P.totales.find(x => /^i\.?v\.?a/i.test(x.texto));
+    const iIva = iva ? P.totales.indexOf(iva) : -1;
+    P.totalDoc = sinIva ? sinIva.valor : (iIva > 0 ? P.totales[iIva - 1].valor : (P.totales.length ? P.totales[P.totales.length - 1].valor : null));
+    if (P.totalDoc !== null) P.totalDoc = r2(P.totalDoc);
+    P.ivaDoc = iva ? iva.valor : null;
+    P.sumaImportes = r2(R.analisis.reduce((s, x) => s + (x.importeDoc || 0), 0));
+    return R;
+  }
+  /* De un libro sin tarjetas: la hoja que más conceptos de presupuesto trae. */
+  function presupuestoDeHojas(hojas) {
+    return hojas.map(([nombre, filas]) => leerPresupuestoHoja(filas, nombre)).filter(L => L.analisis.length).sort((p, q) => q.analisis.length - p.analisis.length)[0] || null;
+  }
+
+  /* ------------------------------------------------------------------
      Construye la obra (catálogo + tarjetas) a partir de lo leído
      ------------------------------------------------------------------ */
   function componente(r, redondeo, avisos) {
@@ -2474,7 +2542,7 @@ const IMP = (() => {
     return partes.join(" ");
   }
 
-  return { leerHoja, leerPDF, leerPDFPropio, leerPresupuestoPDF, elegirHojas, importar, verificar, descripcionSugerida, lineasDePagina };
+  return { leerHoja, leerPDF, leerPDFPropio, leerPresupuestoPDF, leerPresupuestoHoja, presupuestoDeHojas, elegirHojas, importar, verificar, descripcionSugerida, lineasDePagina };
 })();
 if (typeof module !== "undefined") module.exports = IMP;
 </script>
@@ -5387,7 +5455,10 @@ async function procesaArchivos(lista) {
           return;
         }
         const hojas = wb.SheetNames.map(n => [n, X.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: null })]);
-        lecturas.push(...IMP.elegirHojas(hojas).map(L => (L.origen = f.name + " · " + L.origen.replace(/^Excel · /, "hoja "), L)));
+        // tarjetas; si el libro no trae ninguna, se prueba como presupuesto (catálogo con cantidades y P.U.)
+        let elegidas = IMP.elegirHojas(hojas);
+        if (!elegidas.some(L => L.analisis.some(x => x.renglones.length))) { const P = IMP.presupuestoDeHojas(hojas); if (P) elegidas = [P]; }
+        lecturas.push(...elegidas.map(L => (L.origen = f.name + " · " + L.origen.replace(/^Excel · /, "hoja "), L)));
       } else {
         throw new Error(f.name + ": usa archivos .xlsx, .xls, .xlsm, .pdf o .json");
       }
@@ -5427,7 +5498,7 @@ function vImportar() {
         h("div", null, h("b", { text: "Neodata en Excel" }), h("span", { text: "Tarjetas de análisis de precios unitarios (anexo E-3A-1) y análisis auxiliares o básicos (E-3A-2). Trae cuadrillas con su desglose y los % de mano de obra." })),
         h("div", null, h("b", { text: "Neodata en PDF" }), h("span", { text: "El PDF de “Análisis de precios unitarios” (Art. 45 RLOPySRM). Se lee el texto, no sirve un PDF escaneado." })),
         h("div", null, h("b", { text: "Tarjetas en PDF de tu Excel" }), h("span", { text: "Tarjetas con Código, Concepto, Unidad, P. Unitario, Op., Cantidad e Importe impresas desde Excel. Se recalcula cada una y se compara con su precio." })),
-        h("div", null, h("b", { text: "Presupuesto en PDF" }), h("span", { text: "Catálogo con Código, Concepto, Unidad, Cantidad, P. Unitario e Importe (Neodata, Opus o impreso desde Excel). Cada concepto entra con su precio sin desglose y el total se compara con el del documento." })),
+        h("div", null, h("b", { text: "Presupuesto en Excel o PDF" }), h("span", { text: "Catálogo con Código, Concepto, Unidad, Cantidad, P. Unitario e Importe (Neodata, Opus o tu propio Excel), con sus partidas. Cada concepto entra con su precio sin desglose y el total se compara con el del documento." })),
         h("div", null, h("b", { text: "Excel propio de tarjetas" }), h("span", { text: "Tarjetas una tras otra con Código, Concepto, Unidad, P. Unitario, Op., Cantidad e Importe, como una hoja TPU." })),
         h("div", null, h("b", { text: "Respaldo o plantilla" }), h("span", { text: "Un .json exportado de APU Abierto o la plantilla de Excel del generador en Python." }))),
       h("p", { class: "nota", text: "Los archivos se leen en tu navegador. Solo se guarda la obra que tú confirmes." }))));
@@ -5446,7 +5517,7 @@ function vistaPrevia(I) {
   };
   if (res.presupuesto && Object.keys(d.conceptos).length) return vistaPreviaPresupuesto(I, crear);
   if (!Object.keys(d.conceptos).length) return h("div", { class: "vacio" }, h("h2", { text: "No encontré tarjetas en estos archivos" }),
-    h("p", { text: "Revisa que sean tarjetas de análisis de precios unitarios de Neodata (Excel o PDF con texto), un presupuesto en PDF con columnas Código, Concepto, Unidad, Cantidad, P. Unitario e Importe, o un Excel con el mismo formato. Si el PDF salió de tu propio Excel, importa ese Excel: trae más información que el PDF." }),
+    h("p", { text: "Revisa que sean tarjetas de análisis de precios unitarios de Neodata (Excel o PDF con texto), un presupuesto en Excel o PDF con columnas Código, Concepto, Unidad, Cantidad, P. Unitario e Importe, o un Excel con el mismo formato. Si el PDF salió de tu propio Excel, importa ese Excel: trae más información que el PDF." }),
     res.avisos[0] ? h("p", { class: "nota", text: res.avisos[0] }) : null,
     h("button", { class: "btn primario", onclick: () => { UI.imp = { estado: "inicio" }; pinta(); }, text: "Elegir otros archivos" }));
   return h("div", { style: "display:grid;gap:16px" },
