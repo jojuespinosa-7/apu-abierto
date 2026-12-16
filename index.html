@@ -2851,8 +2851,71 @@ const PDFT = (() => {
     return doc;
   }
 
+  /* Resumen de la obra con la misma plantilla de las estimaciones: membrete, franja de título,
+     tablas con bordes y firmas. D = { fecha, vigente, estimado, estimaciones: [{numero, inicio, fin, imp, acumulado}],
+     cambios: {original, aditivas, deductivas, extras, vigente} } */
+  function resumenPDF(jsPDF, S, D, opc = {}) {
+    const doc = new jsPDF({ unit: "pt", format: "letter", orientation: "portrait", compress: true });
+    const M = datosMembrete(S, opc.ajustes);
+    const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), x0 = 28, x1 = W - 28;
+    const fechaMX = f => { const m = String(f || "").match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? `${m[3]}/${m[2]}/${m[1]}` : (f || "—"); };
+    const titulo = `RESUMEN DE LA OBRA AL ${fechaMX(D.fecha)}`;
+    const top = membrete(doc, M, titulo) + 6;
+    const base = { font: "helvetica", fontSize: 8.5, cellPadding: 3.5, textColor: 0, lineColor: [150, 150, 150], lineWidth: 0.3, valign: "middle" };
+    const cabeza = { fillColor: BEIGE, textColor: 0, fontStyle: "bold", halign: "center" };
+    const margen = { left: x0, right: W - x1, top, bottom: 50 };
+    const otraHoja = () => { if (doc.internal.getCurrentPageInfo().pageNumber > 1) membrete(doc, M, titulo); };
+    const avance = D.vigente ? D.estimado / D.vigente : 0;
+    // avance financiero
+    doc.autoTable({
+      startY: top, margin: margen, theme: "grid", styles: base, headStyles: cabeza, didDrawPage: otraHoja,
+      head: [["Monto vigente", "Estimado a la fecha", "Avance financiero", "Por estimar"]],
+      body: [[money(D.vigente), money(D.estimado), pctTxt(avance, 2), money(D.vigente - D.estimado)]],
+      bodyStyles: { halign: "center", fontStyle: "bold", fontSize: 10 },
+    });
+    // estimaciones
+    const filas = D.estimaciones.map(e => [String(e.numero), `${fechaMX(e.inicio)} al ${fechaMX(e.fin)}`, money(e.imp), money(e.acumulado), D.vigente ? pctTxt(e.acumulado / D.vigente, 2) : "—"]);
+    doc.autoTable({
+      startY: doc.lastAutoTable.finalY + 14, margin: margen, theme: "grid", styles: base, headStyles: cabeza, didDrawPage: otraHoja,
+      head: [[{ content: "ESTIMACIONES", colSpan: 5 }], ["Estimación", "Periodo", "Importe", "Acumulado", "% acumulado"]],
+      body: filas.length ? filas : [[{ content: "Aún no hay estimaciones.", colSpan: 5, styles: { halign: "center" } }]],
+      foot: filas.length ? [[{ content: "Total estimado", colSpan: 2 }, money(D.estimado), "", ""]] : undefined,
+      footStyles: { fillColor: BEIGE, textColor: 0, fontStyle: "bold", halign: "right" },
+      columnStyles: { 0: { cellWidth: 70, halign: "center" }, 1: { cellWidth: "auto", halign: "center" }, 2: { cellWidth: 105, halign: "right" }, 3: { cellWidth: 105, halign: "right" }, 4: { cellWidth: 80, halign: "right" } },
+    });
+    // cambios al contrato
+    const C = D.cambios;
+    doc.autoTable({
+      startY: doc.lastAutoTable.finalY + 14, margin: margen, theme: "grid", styles: base, headStyles: cabeza, didDrawPage: otraHoja,
+      head: [[{ content: "CAMBIOS AL CONTRATO", colSpan: 2 }]],
+      body: [["Contrato original", money(C.original)], ["Aditivas", "+ " + money(C.aditivas)], ["Deductivas", "- " + money(C.deductivas)], ["Extraordinarios autorizados", "+ " + money(C.extras)],
+        [{ content: "Monto vigente", styles: { fontStyle: "bold", fillColor: BEIGE } }, { content: money(C.vigente), styles: { fontStyle: "bold", fillColor: BEIGE } }]],
+      columnStyles: { 1: { cellWidth: 150, halign: "right" } },
+    });
+    let y = doc.lastAutoTable.finalY + 14;
+    doc.setFont("helvetica", "bold"); doc.setFontSize(7.5); doc.setTextColor(0);
+    doc.text(`Monto vigente: (*${letras(C.vigente)}*)`, x1, y, { align: "right" });
+    doc.setFont("helvetica", "normal"); doc.text("Importes antes de IVA.", x0, y);
+    // firmas
+    let yf = y + 60;
+    if (yf > H - 60) { doc.addPage(); yf = membrete(doc, M, titulo) + 70; }
+    const anchos = (x1 - x0) / 3;
+    doc.setDrawColor(0); doc.setLineWidth(0.6);
+    ["ELABORÓ", "REVISÓ", "AUTORIZÓ"].forEach((t, i) => {
+      const cx = x0 + anchos * i + anchos / 2;
+      doc.line(cx - 70, yf, cx + 70, yf);
+      doc.setFont("helvetica", "bold"); doc.setFontSize(7.5); doc.text(t, cx, yf + 9, { align: "center" });
+      const fz = (opc.firmas || [])[i] || {};
+      if (fz.nombre) { doc.setFontSize(8.5); doc.text(txt(fz.nombre).toUpperCase(), cx, yf + 19, { align: "center" }); }
+      if (fz.cargo) { doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); doc.text(txt(fz.cargo), cx, yf + (fz.nombre ? 28 : 19), { align: "center" }); }
+    });
+    pies(doc, M);
+    doc.setProperties({ title: `Resumen - ${S.obra.nombre || ""}`, creator: "APU Abierto" });
+    return doc;
+  }
+
   const nombreArchivo = t => String(t || "tarjeta").normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 80) || "tarjeta";
-  return { crear, estimacionPDF, importeConLetra, letras, nombreArchivo };
+  return { crear, estimacionPDF, resumenPDF, importeConLetra, letras, nombreArchivo };
 })();
 if (typeof module !== "undefined") module.exports = PDFT;
 </script>
@@ -7975,77 +8038,13 @@ async function resumenPDF() {
   toast("Generando el resumen…");
   try {
     const jsPDF = await cargaJsPDF();
-    const doc = new jsPDF({ unit: "pt", format: "letter", orientation: "portrait", compress: true });
-    const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), m = 48;
-    const t = x => String(x ?? "").replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/–|—/g, "-");
-    const money = x => $$(x).replace(/ /g, " ");
-    const D = datosPrograma();
-    const { pu } = puMapa();
+    const { M, pu } = puMapa();
     const R = resumenCambios(Object.values(S.conceptos), c => pu.get(c.id));
-    const ests = estimacionesOrdenadas();
-    const estimado = D.realTotal;
-    const hayProg = D.items.some(i => i.semIni);
-    const progHoy = D.semHoy >= 1 && hayProg ? D.P.filas[Math.min(D.semHoy, D.semanas) - 1]?.pct || 0 : null;
-    const empresa = S.obra.empresa || Store.ajustes?.empresa || "";
-    // Encabezado
-    doc.setFillColor(255, 212, 0); doc.rect(0, 0, W, 8, "F");
-    doc.setTextColor(0); doc.setFont("helvetica", "bold"); doc.setFontSize(9); doc.text(t(empresa).toUpperCase(), m, 34);
-    doc.setFontSize(18); doc.text(doc.splitTextToSize(t(S.obra.nombre || "Obra"), W - 2 * m).slice(0, 2), m, 58);
-    doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.setTextColor(90);
-    doc.text(t([S.obra.municipio, "Resumen al " + fechaCorta(hoy())].filter(Boolean).join(" · ")), m, 94);
-    // Cifras
-    const tarjetas = [["Monto vigente", money(R.vigente)], ["Estimado a la fecha", money(estimado)], ["Avance financiero", R.vigente ? (estimado / R.vigente * 100).toFixed(1) + " %" : "-"], ["Programado a hoy", progHoy === null ? "-" : (progHoy * 100).toFixed(1) + " %"]];
-    const cw = (W - 2 * m - 3 * 10) / 4;
-    tarjetas.forEach(([a, b], i) => {
-      const x = m + i * (cw + 10);
-      doc.setFillColor(i === 0 ? 255 : 244, i === 0 ? 212 : 244, i === 0 ? 0 : 245); doc.roundedRect(x, 110, cw, 52, 8, 8, "F");
-      doc.setTextColor(60); doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); doc.text(a.toUpperCase(), x + 8, 125);
-      doc.setTextColor(0); doc.setFont("helvetica", "bold"); doc.setFontSize(i < 2 ? 10.5 : 14); doc.text(b, x + 8, 148);
-    });
-    // Curva S dibujada a mano
-    let y = 190;
-    doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.setTextColor(0); doc.text("Curva S", m, y); y += 10;
-    if (hayProg) {
-      const gx = m + 30, gy = y + 6, gw = W - 2 * m - 36, gh = 170;
-      doc.setDrawColor(215); doc.setLineWidth(0.5); doc.setFontSize(7); doc.setTextColor(120);
-      [0, .25, .5, .75, 1].forEach(p => { const yy = gy + gh * (1 - p); doc.line(gx, yy, gx + gw, yy); doc.text(Math.round(p * 100) + "%", gx - 5, yy + 2.5, { align: "right" }); });
-      const n = D.semanas, bw = gw / n, maxM = Math.max(1, ...D.P.filas.map(f => f.monto));
-      doc.setFillColor(232, 232, 235);
-      D.P.filas.forEach((f, i) => { const bh = gh * 0.5 * f.monto / maxM; doc.rect(gx + bw * i + bw * 0.2, gy + gh - bh, bw * 0.6, bh, "F"); });
-      const px = i => gx + bw * i + bw / 2, py = p => gy + gh * (1 - p);
-      doc.setDrawColor(0); doc.setLineWidth(1.2); doc.setLineDashPattern([4, 3], 0);
-      D.P.filas.forEach((f, i) => { if (i) doc.line(px(i - 1), py(D.P.filas[i - 1].pct), px(i), py(f.pct)); });
-      doc.setLineDashPattern([], 0);
-      let ac = 0; const rp = D.real.map(v => { ac += v; return D.P.total ? ac / D.P.total : 0; }), corte = semanaCorte(D.real);
-      doc.setDrawColor(255, 212, 0); doc.setLineWidth(2.6);
-      for (let i = 1; i < corte; i++) doc.line(px(i - 1), py(rp[i - 1]), px(i), py(rp[i]));
-      doc.setFillColor(255, 212, 0); doc.setDrawColor(0); doc.setLineWidth(0.6);
-      for (let i = 0; i < corte; i++) doc.circle(px(i), py(rp[i]), 2.6, "FD");
-      doc.setTextColor(120); doc.setFontSize(7);
-      const paso = Math.max(1, Math.ceil(n / 12)); D.P.filas.forEach((f, i) => { if (i % paso === 0) doc.text("S" + f.sem, px(i), gy + gh + 11, { align: "center" }); });
-      y = gy + gh + 28;
-      doc.setFontSize(7.5); doc.setTextColor(60); doc.setLineWidth(1.2); doc.setDrawColor(0); doc.setLineDashPattern([4, 3], 0); doc.line(gx, y, gx + 20, y); doc.setLineDashPattern([], 0); doc.text("Programado", gx + 26, y + 2.5);
-      doc.setDrawColor(255, 212, 0); doc.setLineWidth(2.6); doc.line(gx + 100, y, gx + 120, y); doc.text("Real (estimado)", gx + 126, y + 2.5);
-      y += 22;
-    } else { doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.setTextColor(90); doc.text("Sin programa de obra capturado.", m, y + 14); y += 34; }
-    // Estimaciones y cambios
-    doc.autoTable({
-      startY: y, margin: { left: m, right: m }, theme: "plain",
-      head: [["Estimación", "Periodo", "Importe", "Acumulado"]],
-      body: (() => { let ac = 0; const M2 = crearMotor(S); return importeEstimaciones(M2).map(x => { ac += 0; return [x.e.numero, `${fechaCorta(x.e.inicio)} - ${fechaCorta(x.e.fin)}`, money(x.imp), money(x.acumulado)]; }); })(),
-      styles: { fontSize: 8, cellPadding: 4, textColor: 0 }, headStyles: { fontStyle: "bold", fillColor: [244, 244, 245] }, columnStyles: { 2: { halign: "right" }, 3: { halign: "right" } },
-    });
-    y = (doc.lastAutoTable ? doc.lastAutoTable.finalY : y) + 20;
-    if (!ests.length) { doc.setFontSize(9); doc.setFont("helvetica", "normal"); doc.setTextColor(90); doc.text("Aún no hay estimaciones.", m, y - 6); y += 14; }
-    if (y > H - 130) { doc.addPage(); y = 60; }
-    doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.setTextColor(0); doc.text("Cambios al contrato", m, y); y += 6;
-    doc.autoTable({
-      startY: y, margin: { left: m, right: m }, theme: "plain", showHead: false,
-      body: [["Contrato original", money(R.original)], ["Aditivas", "+ " + money(R.aditivas)], ["Deductivas", "- " + money(R.deductivas)], ["Extraordinarios autorizados", "+ " + money(R.extras)], ["Monto vigente", money(R.vigente)]],
-      styles: { fontSize: 9, cellPadding: 3.5, textColor: 0 }, columnStyles: { 1: { halign: "right", fontStyle: "bold" } },
-    });
-    doc.setFont("helvetica", "normal"); doc.setFontSize(7); doc.setTextColor(120);
-    doc.text("Calculado con APU Abierto · Herramienta libre de ingeniería de costos. Importes antes de IVA.", m, H - 28);
+    const imps = importeEstimaciones(M);
+    const estimado = imps.reduce((a, x) => a + x.imp, 0);
+    // mismo formato que las estimaciones: membrete, franja de título, tablas con bordes y firmas
+    const doc = PDFT.resumenPDF(jsPDF, S, { fecha: hoy(), vigente: R.vigente, estimado, cambios: R,
+      estimaciones: imps.map(x => ({ numero: x.e.numero, inicio: x.e.inicio, fin: x.e.fin, imp: x.imp, acumulado: x.acumulado })) }, { ajustes: Store.ajustes, firmas: firmasObra() });
     await guardaArchivo("resumen_" + nombreBase() + "_" + hoy() + ".pdf", new Blob([doc.output("arraybuffer")], { type: "application/pdf" }));
   } catch (e) { console.error(e); toast("No se pudo generar el resumen: " + (e.message || e), true); }
 }
