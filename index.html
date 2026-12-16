@@ -2069,6 +2069,29 @@ const IMP = (() => {
     }
     return { clave: izq.map(i => i.s).join("").replace(/\s+/g, ""), resto: der };
   }
+  /* Datos de la obra que vienen arriba de la tabla (Obra:, Cliente:, Concurso, Lugar:, Fecha:). */
+  function encabezadoPDF(lineas, enc) {
+    lineas.forEach((l, il) => {
+      for (const [re, k] of [[/^obra:?$/i, "obra"], [/^cliente:?$/i, "cliente"], [/^concurso/i, "concurso"], [/^lugar:?$/i, "lugar"], [/^fecha:?$/i, "fecha"]]) {
+        const i = l.its.findIndex(x => re.test(x.s.trim()));
+        if (i >= 0 && enc[k] === undefined) {
+          let sig = l.its.slice(i + 1);
+          // el valor termina en un hueco grande (otra columna del encabezado)
+          const hueco = sig.findIndex((x, j) => j > 0 && x.x - (sig[j - 1].x + sig[j - 1].w) > 60);
+          if (hueco > 0) sig = sig.slice(0, hueco);
+          const corte = sig.findIndex(x => /:$/.test(x.s.trim()));
+          let v = texto(corte >= 0 ? sig.slice(0, corte) : sig).replace(/^No\.?\s*/i, "");
+          if (k === "obra" && sig[0]) {
+            // la obra sigue en el renglón de abajo solo si ese renglón empieza alineado con el nombre
+            const otra = lineas[il + 1];
+            if (otra && Math.abs(otra.its[0].x - sig[0].x) < 3 && !otra.its.some(x => /:$/.test(x.s.trim())) && !/^c[oó]digo\b/i.test(texto(otra.its)))
+              v += " " + texto(otra.its.filter(x => x.x < 400));
+          }
+          enc[k] = k === "fecha" ? fechaISO(v) : v.replace(/^[,\s]+/, "");
+        }
+      }
+    });
+  }
   const NUM = "[\\d,]+\\.\\d+";
   const COLA = new RegExp(`\\s(\\S+)\\s+\\$\\s?(${NUM})\\s+([/*])\\s+(${NUM})\\s+\\$\\s?(${NUM})(\\s+[\\d.]+%)?\\s*$`);
   function leerPDF(paginas, nombre) {
@@ -2082,26 +2105,10 @@ const IMP = (() => {
         if (/^(an[aá]lisis:|subtotal:)$/i.test(l.its[0].s.trim()) && l.its[1]) xDesc = l.its[1].x;
       }
       let enCabeza = true;
+      if (ip === 0) { const ic = lineas.findIndex(l => /^c[oó]digo\b/i.test(texto(l.its)) && /unidad/i.test(texto(l.its))); encabezadoPDF(ic < 0 ? lineas : lineas.slice(0, ic), enc); }
       lineas.forEach((l, il) => {
         const t = texto(l.its);
         if (enCabeza) {
-          if (ip === 0) {
-            for (const [re, k] of [[/^obra:?$/i, "obra"], [/^cliente:?$/i, "cliente"], [/^concurso/i, "concurso"], [/^lugar:?$/i, "lugar"], [/^fecha:?$/i, "fecha"]]) {
-              const i = l.its.findIndex(x => re.test(x.s.trim()));
-              if (i >= 0 && enc[k] === undefined) {
-                const sig = l.its.slice(i + 1);
-                const corte = sig.findIndex(x => /:$/.test(x.s.trim()));
-                let v = texto(corte >= 0 ? sig.slice(0, corte) : sig).replace(/^No\.?\s*/i, "");
-                if (k === "obra" && sig[0]) {
-                  // la obra sigue en el renglón de abajo solo si ese renglón empieza alineado con el nombre
-                  const otra = lineas[il + 1];
-                  if (otra && Math.abs(otra.its[0].x - sig[0].x) < 3 && !otra.its.some(x => /:$/.test(x.s.trim())) && !/^c[oó]digo\b/i.test(texto(otra.its)))
-                    v += " " + texto(otra.its.filter(x => x.x < 400));
-                }
-                enc[k] = k === "fecha" ? fechaISO(v) : v.replace(/^[,\s]+/, "");
-              }
-            }
-          }
           if (/^c[oó]digo\b/i.test(t) && /unidad/i.test(t)) enCabeza = false;
           return;
         }
@@ -2134,6 +2141,84 @@ const IMP = (() => {
     });
     const R = L.fin();
     R.encabezado = enc;
+    return R;
+  }
+
+  /* ------------------------------------------------------------------
+     PDF de presupuesto (catálogo de conceptos): Código, Concepto, Unidad,
+     Cantidad, P. Unitario, Importe y a veces %. No trae tarjetas: cada concepto
+     queda con su precio unitario sin desglose. Lee también partidas (renglón
+     con texto en la columna de código y sin números) y el total del documento.
+     ------------------------------------------------------------------ */
+  const N = "-?(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?";
+  const COLA_PRES = new RegExp(`\\s(\\S+)\\s+(${N})\\s+\\$?\\s?(${N})\\s+\\$?\\s?(${N})(?:\\s+${N}\\s?%)?\\s*$`);
+  const esEncabezadoPres = t => /\b(c[oó]digo|clave)\b/i.test(t) && /\bunidad\b/i.test(t) && /\bcantidad\b/i.test(t) && /\b(importe|total)\b/i.test(t);
+  function leerPresupuestoPDF(paginas, nombre) {
+    const R = { origen: "PDF · " + nombre, analisis: [], params: {}, avisos: [], encabezado: {}, presupuesto: { totales: [] } };
+    const enc = R.encabezado, P = R.presupuesto;
+    let partida = "", act = null, ultimo = null, codigoSuelto = "";
+    const tablas = paginas.map(items => {
+      const lineas = lineasDePagina(items);
+      const ih = lineas.findIndex(l => esEncabezadoPres(texto(l.its)));
+      return ih < 0 ? null : { lineas, ih, xCod: lineas[ih].its[0].x + lineas[ih].its[0].w };
+    });
+    // columna del concepto: la x donde empiezan más fragmentos a la derecha del código (en todo el documento)
+    const cuenta = new Map();
+    for (const T of tablas) if (T) for (const l of T.lineas.slice(T.ih + 1)) {
+      const it = l.its.find(i => i.x > T.xCod);
+      if (it) { const k = Math.round(it.x); cuenta.set(k, (cuenta.get(k) || 0) + 1); }
+    }
+    const xGlobal = [...cuenta].sort((p, q) => q[1] - p[1])[0]?.[0];
+    tablas.forEach((T, ip) => {
+      if (!T) return;
+      const { lineas, ih } = T;
+      if (ip === 0 || !enc.obra) encabezadoPDF(lineas.slice(0, ih), enc);
+      const xDesc = xGlobal ?? T.xCod + 10;
+      for (const l of lineas.slice(ih + 1)) {
+        const t = texto(l.its);
+        if (!t || /^(p[aá]gina\s+\d|hoja\s+\d)/i.test(t)) continue;
+        const m = COLA_PRES.exec(" " + t);
+        if (!m && /^(sub)?total\b|^i\.?v\.?a\.?\b/i.test(t)) {
+          const vals = [...t.matchAll(new RegExp(`\\$\\s?(${N})|(${N})\\s*$`, "g"))].map(x => numero(x[1] ?? x[2])).filter(x => x !== null);
+          if (vals.length) P.totales.push({ texto: t.replace(/\s*\$?\s?[\d,.]+\s*$/, "").replace(/:$/, ""), valor: vals[vals.length - 1] });
+          ultimo = null; continue;
+        }
+        const x0 = l.its[0].x;
+        if (m) {
+          const { clave, resto } = separaClave(l.its, xDesc);
+          const der = " " + texto(resto);
+          const mm = COLA_PRES.exec(der);
+          const desc = mm ? der.slice(0, mm.index).trim() : "";
+          const cantidad = numero(m[2]), pu = numero(m[3]), importe = numero(m[4]);
+          if (clave && codigoSuelto) partida = codigoSuelto; // lo que estaba solo en la columna del código era una partida
+          if (clave) codigoSuelto = "";
+          act = { clave: limpia(clave || codigoSuelto), descripcion: limpia(desc), unidad: limpia(m[1]), renglones: [], cantidadObra: cantidad,
+            partida, cdDoc: null, puDoc: pu, soloPU: true, importeDoc: importe };
+          if (!act.clave) R.avisos.push(`Concepto sin código: “${act.descripcion.slice(0, 50)}…”`);
+          if (Math.abs(r2(cantidad * pu) - importe) > 0.011) R.avisos.push(`${act.clave || "?"}: ${cantidad} × $${pu} da $${r2(cantidad * pu)}, el documento dice $${importe}`);
+          R.analisis.push(act); ultimo = "concepto"; codigoSuelto = ""; continue;
+        }
+        if (Math.abs(x0 - xDesc) <= 3) {
+          // renglón que sigue la descripción del concepto o de la partida
+          if (ultimo === "concepto" && act) act.descripcion = limpia(act.descripcion + " " + t);
+          else if (ultimo === "partida") partida = limpia(partida + " " + t);
+          continue;
+        }
+        if (x0 < xDesc - 1) {
+          // en la columna del código sin números: una clave larga sola o una partida
+          if (l.its.length === 1 && !/\s/.test(t) && /\d/.test(t)) { codigoSuelto = t; continue; }
+          partida = limpia(t.replace(/^partida:?\s*/i, "")); ultimo = "partida"; act = null; continue;
+        }
+        ultimo = null; // pie de página, firmas, etc.
+      }
+    });
+    const sinIva = P.totales.find(x => /sin\s+i\.?v\.?a|antes\s+de\s+i\.?v\.?a/i.test(x.texto));
+    const iva = P.totales.find(x => /^i\.?v\.?a/i.test(x.texto));
+    const generales = P.totales.filter(x => !/partida/i.test(x.texto));
+    const iIva = iva ? P.totales.indexOf(iva) : -1;
+    P.totalDoc = sinIva ? sinIva.valor : (iIva > 0 ? P.totales[iIva - 1].valor : (generales.length ? generales[generales.length - 1].valor : null));
+    P.ivaDoc = iva ? iva.valor : null;
+    P.sumaImportes = r2(R.analisis.reduce((a, x) => a + (x.importeDoc || 0), 0));
     return R;
   }
 
@@ -2224,7 +2309,12 @@ const IMP = (() => {
       if (usadas.has(llave)) { usadas.set(llave, usadas.get(llave) + 1); avisos.push(`Concepto ${clave} repetido en la partida ${t.partida || "—"}; quedó como ${clave}-${usadas.get(llave)}`); clave = `${clave}-${usadas.get(llave)}`; }
       else usadas.set(llave, 1);
       const id = `${p}c${String(Object.keys(conceptos).length + 1).padStart(5, "0")}`;
-      const comps = t.renglones.map(r => esPct(r) ? compPct(r) : Object.assign({}, refs.get(r), componente(r, redondeo, avisos)));
+      let comps = t.renglones.map(r => esPct(r) ? compPct(r) : Object.assign({}, refs.get(r), componente(r, redondeo, avisos)));
+      if (t.soloPU && !comps.length && t.puDoc !== null) {
+        // presupuesto sin tarjetas: el P.U. del documento queda como un básico sin desglose
+        const ref = registra({ seccion: "BASICOS", clave: "PU-" + clave, descripcion: "P.U. del presupuesto sin desglose · " + t.descripcion, unidad: t.unidad, precio: t.puDoc });
+        comps = [Object.assign({}, ref, { cantidad: 1, rendimiento: null })];
+      }
       conceptos[id] = { id, clave, descripcion: t.descripcion, unidad: t.unidad, cantidadObra: t.cantidadObra ?? null, partida: t.partida || "", comps };
       doc[id] = { pu: t.puDoc, cd: t.cdDoc };
     }
@@ -2261,7 +2351,14 @@ const IMP = (() => {
     const [res, ver] = vb.iguales > va.iguales ? [b, vb] : [a, va];
     const sinTarjetas = lecturas.filter(L => !L.analisis.length).map(L => L.origen);
     if (sinTarjetas.length) res.avisos.unshift("Sin tarjetas reconocibles en: " + sinTarjetas.join(", "));
-    return { ...res, verificacion: ver, encabezado: enc, lecturas: lecturas.map(L => ({ origen: L.origen, tarjetas: L.analisis.filter(x => !x.esBasico).length, basicos: L.analisis.filter(x => x.esBasico).length })) };
+    const pres = lecturas.filter(L => L.presupuesto);
+    const presupuesto = pres.length ? {
+      totalDoc: pres.every(L => L.presupuesto.totalDoc !== null) ? r2(pres.reduce((a, L) => a + L.presupuesto.totalDoc, 0)) : null,
+      ivaDoc: pres.length === 1 ? pres[0].presupuesto.ivaDoc : null,
+      sumaImportes: r2(pres.reduce((a, L) => a + L.presupuesto.sumaImportes, 0)),
+      partidas: [...new Set(pres.flatMap(L => L.analisis.map(x => x.partida)).filter(Boolean))].length,
+    } : null;
+    return { ...res, verificacion: ver, encabezado: enc, presupuesto, lecturas: lecturas.map(L => ({ origen: L.origen, tarjetas: L.analisis.filter(x => !x.esBasico).length, basicos: L.analisis.filter(x => x.esBasico).length })) };
   }
 
   /* Un archivo de Excel con varias hojas: usa la hoja con más tarjetas y todas las de básicos. */
@@ -2278,7 +2375,7 @@ const IMP = (() => {
   function descripcionSugerida(enc, archivos) {
     const partes = [];
     if (enc.obra) partes.push(enc.obra.replace(/\.$/, "") + ".");
-    if (enc.cliente) partes.push("Cliente: " + enc.cliente + ".");
+    if (enc.cliente) partes.push("Cliente: " + enc.cliente.replace(/\.$/, "") + ".");
     if (enc.concurso) partes.push("Concurso " + enc.concurso + ".");
     const lugar = [enc.lugar, enc.ciudad].filter(x => x && x.replace(/[,\s]/g, "")).join(", ").replace(/^[,\s]+/, "");
     if (lugar) partes.push(lugar.replace(/\.$/, "") + ".");
@@ -2286,7 +2383,7 @@ const IMP = (() => {
     return partes.join(" ");
   }
 
-  return { leerHoja, leerPDF, elegirHojas, importar, verificar, descripcionSugerida, lineasDePagina };
+  return { leerHoja, leerPDF, leerPresupuestoPDF, elegirHojas, importar, verificar, descripcionSugerida, lineasDePagina };
 })();
 if (typeof module !== "undefined") module.exports = IMP;
 </script>
@@ -5178,7 +5275,13 @@ async function procesaArchivos(lista) {
     const lecturas = [];
     for (const f of archivos) {
       if (/\.pdf$/i.test(f.name)) {
-        lecturas.push(IMP.leerPDF(await paginasPDF(f, avance), f.name));
+        const paginas = await paginasPDF(f, avance);
+        const letras = paginas.reduce((a, p) => a + p.reduce((b, it) => b + it.s.replace(/\s/g, "").length, 0), 0);
+        if (letras < 30 * paginas.length) throw new Error(`${f.name} parece escaneado: sus páginas son imágenes y no traen texto que se pueda leer. Importa el Excel o el PDF original (el que se guarda o imprime desde el programa), no una foto o escaneo.`);
+        const L = IMP.leerPDF(paginas, f.name);
+        // sin tarjetas de análisis: probar como presupuesto (catálogo con cantidades y P.U.)
+        const P = L.analisis.length ? null : IMP.leerPresupuestoPDF(paginas, f.name);
+        lecturas.push(P && P.analisis.length ? P : L);
       } else if (/\.(xlsx|xlsm|xls)$/i.test(f.name)) {
         avance("Leyendo " + f.name + "…");
         const X = await cargaXLSX();
@@ -5213,7 +5316,7 @@ async function procesaArchivos(lista) {
 }
 function vImportar() {
   const I = UI.imp;
-  const cab = encabezado("Importar una obra", "Trae tus tarjetas de Neodata o de Excel con sus mismas claves. Antes de guardar se recalcula cada tarjeta y se compara contra el precio del documento.",
+  const cab = encabezado("Importar una obra", "Trae tus tarjetas o tu presupuesto de Neodata, Opus o Excel con sus mismas claves. Antes de guardar ves lo que se leyó y se compara contra los precios y el total del documento.",
     h("button", { class: "btn", onclick: () => { UI.imp = { estado: "inicio" }; ir("obras"); }, text: "Volver a mis obras" }));
   if (I.estado === "leyendo") return h("div", null, cab, h("div", { class: "panel" }, h("div", { class: "cuerpo", style: "display:grid;gap:12px" },
     h("div", { class: "barra indeterminada" }, h("i")), h("p", { id: "imp-progreso", class: "num", text: I.progreso || "Leyendo…" }))));
@@ -5231,6 +5334,7 @@ function vImportar() {
       h("div", { class: "formatos" },
         h("div", null, h("b", { text: "Neodata en Excel" }), h("span", { text: "Tarjetas de análisis de precios unitarios (anexo E-3A-1) y análisis auxiliares o básicos (E-3A-2). Trae cuadrillas con su desglose y los % de mano de obra." })),
         h("div", null, h("b", { text: "Neodata en PDF" }), h("span", { text: "El PDF de “Análisis de precios unitarios” (Art. 45 RLOPySRM). Se lee el texto, no sirve un PDF escaneado." })),
+        h("div", null, h("b", { text: "Presupuesto en PDF" }), h("span", { text: "Catálogo con Código, Concepto, Unidad, Cantidad, P. Unitario e Importe (Neodata, Opus o impreso desde Excel). Cada concepto entra con su precio sin desglose y el total se compara con el del documento." })),
         h("div", null, h("b", { text: "Excel propio de tarjetas" }), h("span", { text: "Tarjetas una tras otra con Código, Concepto, Unidad, P. Unitario, Op., Cantidad e Importe, como una hoja TPU." })),
         h("div", null, h("b", { text: "Respaldo o plantilla" }), h("span", { text: "Un .json exportado de APU Abierto o la plantilla de Excel del generador en Python." }))),
       h("p", { class: "nota", text: "Los archivos se leen en tu navegador. Solo se guarda la obra que tú confirmes." }))));
@@ -5247,8 +5351,9 @@ function vistaPrevia(I) {
     UI.imp = { estado: "inicio" };
     await crearObra(datos, `Obra importada: ${Object.keys(d.conceptos).length} tarjetas, ${Object.keys(d.insumos).length} insumos`);
   };
+  if (res.presupuesto && Object.keys(d.conceptos).length) return vistaPreviaPresupuesto(I, crear);
   if (!Object.keys(d.conceptos).length) return h("div", { class: "vacio" }, h("h2", { text: "No encontré tarjetas en estos archivos" }),
-    h("p", { text: "Revisa que sean tarjetas de análisis de precios unitarios de Neodata (Excel o PDF con texto) o un Excel con el mismo formato. Si el PDF salió de tu propio Excel, importa ese Excel: trae más información que el PDF." }),
+    h("p", { text: "Revisa que sean tarjetas de análisis de precios unitarios de Neodata (Excel o PDF con texto), un presupuesto en PDF con columnas Código, Concepto, Unidad, Cantidad, P. Unitario e Importe, o un Excel con el mismo formato. Si el PDF salió de tu propio Excel, importa ese Excel: trae más información que el PDF." }),
     res.avisos[0] ? h("p", { class: "nota", text: res.avisos[0] }) : null,
     h("button", { class: "btn primario", onclick: () => { UI.imp = { estado: "inicio" }; pinta(); }, text: "Elegir otros archivos" }));
   return h("div", { style: "display:grid;gap:16px" },
@@ -5278,6 +5383,54 @@ function vistaPrevia(I) {
       h("ul", null, res.avisos.slice(0, 200).map(a => h("li", { text: a })))) : null,
     h("div", { class: "acciones" },
       h("button", { class: "btn primario", onclick: crear, text: "Crear obra con estas tarjetas" }),
+      h("button", { class: "btn", onclick: () => { UI.imp = { estado: "inicio" }; pinta(); }, text: "Descartar" })));
+}
+/* Vista previa de un presupuesto en PDF (catálogo sin tarjetas): tabla de lo leído y total contra el documento. */
+function vistaPreviaPresupuesto(I, crear) {
+  const { res } = I, d = res.datos, P = res.presupuesto, v = res.verificacion;
+  const cons = Object.values(d.conceptos);
+  const M = crearMotor(d);
+  const filas = cons.map(c => { const pu = M.tarjeta(c).pu; return { c, pu, imp: M.importe(c, pu) }; });
+  const total = redondea2(v.total);
+  const dif = P.totalDoc === null ? null : redondea2(total - P.totalDoc);
+  const cuadra = dif !== null && Math.abs(dif) < 0.015;
+  const porPartida = new Map();
+  for (const f of filas) { const k = f.c.partida || ""; porPartida.set(k, (porPartida.get(k) || []).concat(f)); }
+  const conPartidas = porPartida.size > 1 || !porPartida.has("");
+  const corta = t => t.length > 140 ? t.slice(0, 137).replace(/\s+\S*$/, "") + "…" : t;
+  const cuerpo = [];
+  for (const [partida, fs] of porPartida) {
+    if (conPartidas) cuerpo.push(h("tr", { class: "subtotal" }, h("td", { colspan: 5, text: partida || "Sin partida" }), h("td", { class: "n num", text: $$(fs.reduce((a, f) => a + f.imp, 0)) })));
+    for (const f of fs) cuerpo.push(h("tr", null, h("td", { class: "mono", text: f.c.clave }), h("td", { class: "desc", text: corta(f.c.descripcion), title: f.c.descripcion }),
+      h("td", { text: f.c.unidad }), h("td", { class: "n num", text: fmtCant.format(f.c.cantidadObra || 0) }), h("td", { class: "n num", text: $$(f.pu) }), h("td", { class: "n num", text: $$(f.imp) })));
+  }
+  const titulo = dif === null ? "conceptos leídos; el PDF no trae un total para comparar"
+    : cuadra ? `conceptos leídos y el total es igual al del documento (${$$(P.totalDoc)})`
+    : `conceptos leídos, pero el total no es igual al del documento (${$$(P.totalDoc)}, diferencia ${$$(dif)})`;
+  return h("div", { style: "display:grid;gap:16px" },
+    h("div", { class: "verif " + (cuadra ? "ok" : "revisar") },
+      h("b", { class: "num", text: String(cons.length) }),
+      h("div", null, h("strong", { text: titulo }),
+        h("span", { text: "Es un presupuesto, no trae tarjetas: cada concepto queda con su precio unitario sin desglose. Después puedes armar su tarjeta con insumos." }))),
+    h("div", { class: "panel" }, h("div", { class: "cab" }, h("h2", { text: "Datos de la obra" })), h("div", { class: "cuerpo form" },
+      h("div", { class: "fila-form" },
+        h("label", { for: "imp-nombre", class: "ancho" }, "Nombre", h("input", { class: "campo", id: "imp-nombre", value: I.nombre, oninput: e => { I.nombre = e.target.value; } })),
+        h("label", { for: "imp-fecha" }, "Fecha", h("input", { class: "campo", id: "imp-fecha", type: "date", value: I.fecha, oninput: e => { I.fecha = e.target.value; } }))),
+      h("label", { for: "imp-desc" }, "Descripción breve", h("textarea", { class: "campo", id: "imp-desc", rows: 3, value: I.descripcion, oninput: e => { I.descripcion = e.target.value; } })))),
+    h("div", { class: "cifras" },
+      h("div", { class: "cifra fuerte" }, h("label", { text: "Presupuesto antes de IVA" }), h("div", { text: $$(total) })),
+      h("div", { class: "cifra" }, h("label", { text: "Total del documento" }), h("div", { text: P.totalDoc === null ? "—" : $$(P.totalDoc) })),
+      h("div", { class: "cifra" }, h("label", { text: "Conceptos" }), h("div", { text: cons.length })),
+      h("div", { class: "cifra" }, h("label", { text: "Partidas" }), h("div", { text: P.partidas || "—" }))),
+    h("div", { class: "panel" }, h("div", { class: "cab" }, h("h2", { text: "Conceptos leídos" })),
+      h("div", { class: "tabla-caja", style: "max-height:60vh;overflow:auto" }, h("table", { class: "t-imp-pres" },
+        h("thead", null, h("tr", null, h("th", { text: "Clave" }), h("th", { text: "Concepto" }), h("th", { text: "Unidad" }), h("th", { class: "n", text: "Cantidad" }), h("th", { class: "n", text: "P.U." }), h("th", { class: "n", text: "Importe" }))),
+        h("tbody", null, cuerpo),
+        h("tfoot", null, h("tr", { class: "total" }, h("td", { colspan: 5, text: "Total antes de IVA" }), h("td", { class: "n num", text: $$(total) })))))),
+    res.avisos.length ? h("details", { class: "panel avisos" }, h("summary", { text: `Avisos de la lectura (${res.avisos.length})` }),
+      h("ul", null, res.avisos.slice(0, 200).map(a => h("li", { text: a })))) : null,
+    h("div", { class: "acciones" },
+      h("button", { class: "btn primario", onclick: crear, text: `Crear obra con estos ${cons.length} conceptos` }),
       h("button", { class: "btn", onclick: () => { UI.imp = { estado: "inicio" }; pinta(); }, text: "Descartar" })));
 }
 /* =====================================================================
