@@ -2072,7 +2072,7 @@ const IMP = (() => {
   /* Datos de la obra que vienen arriba de la tabla (Obra:, Cliente:, Concurso, Lugar:, Fecha:). */
   function encabezadoPDF(lineas, enc) {
     lineas.forEach((l, il) => {
-      for (const [re, k] of [[/^obra:?$/i, "obra"], [/^cliente:?$/i, "cliente"], [/^concurso/i, "concurso"], [/^lugar:?$/i, "lugar"], [/^fecha:?$/i, "fecha"]]) {
+      for (const [re, k] of [[/^obra:?$/i, "obra"], [/^cliente:?$/i, "cliente"], [/^concurso/i, "concurso"], [/^lugar:?$/i, "lugar"], [/^municipio:?$/i, "ciudad"], [/^fecha:?$/i, "fecha"]]) {
         const i = l.its.findIndex(x => re.test(x.s.trim()));
         if (i >= 0 && enc[k] === undefined) {
           let sig = l.its.slice(i + 1);
@@ -2141,6 +2141,97 @@ const IMP = (() => {
     });
     const R = L.fin();
     R.encabezado = enc;
+    return R;
+  }
+
+  /* ------------------------------------------------------------------
+     PDF de tarjetas con el formato propio (impreso desde un Excel tipo TPU):
+     encabezado Código, Concepto, Unidad, P. Unitario, Op., Cantidad, Importe, %;
+     "Partida:", renglón del concepto con P.U., clave larga y descripción abajo,
+     secciones (Materiales, Mano de obra, Maquinaria…), (CD)…PRECIO UNITARIO.
+     Excel a veces imprime un valor unos puntos arriba o abajo de su renglón
+     (celdas con ajuste de texto): esos fragmentos sueltos se pegan al renglón
+     más cercano. Cada renglón se pasa a la misma máquina de estados del Excel.
+     ------------------------------------------------------------------ */
+  const esEncabezadoPropio = t => /\bc[oó]digo\b/i.test(t) && /\bunidad\b/i.test(t) && /\bop\.?(\s|$)/i.test(t) && /\bcantidad\b/i.test(t);
+  function leerPDFPropio(paginas, nombre) {
+    const L = nuevoLector("PDF · " + nombre);
+    const enc = {};
+    const tablas = paginas.map(items => {
+      const lineas = lineasDePagina(items);
+      const ih = lineas.findIndex(l => esEncabezadoPropio(texto(l.its)));
+      if (ih < 0) return null;
+      const cab = {};
+      for (const it of lineas[ih].its) {
+        const k = sinAcentos(it.s).toUpperCase().trim();
+        const c = it.x + it.w / 2;
+        if (/^CODIGO|^CLAVE/.test(k)) cab.codigo = it;
+        else if (/^CONCEPTO|^DESCRIPCION/.test(k)) cab.concepto = it;
+        else if (/^UNIDAD/.test(k)) cab.unidad = c;
+        else if (/^P\.? ?U|^PRECIO|^COSTO/.test(k)) cab.precio = c;
+        else if (/^OP/.test(k)) cab.op = c;
+        else if (/^CANTIDAD/.test(k)) cab.cantidad = c;
+        else if (/^IMPORTE/.test(k)) cab.importe = c;
+        else if (k === "%") cab.pct = c;
+      }
+      return cab.codigo && cab.unidad && cab.cantidad && cab.importe ? { lineas, ih, cab } : null;
+    });
+    // columna de la descripción: donde empiezan más fragmentos entre el código y la unidad
+    const cuenta = new Map();
+    for (const T of tablas) if (T) for (const l of T.lineas.slice(T.ih + 1)) for (const it of l.its) {
+      if (it.x > T.cab.codigo.x + T.cab.codigo.w && it.x < T.cab.unidad - 30) { const k = Math.round(it.x); cuenta.set(k, (cuenta.get(k) || 0) + 1); }
+    }
+    const xB = [...cuenta].sort((p, q) => q[1] - p[1])[0]?.[0];
+    tablas.forEach((T, ip) => {
+      if (!T) return;
+      const { cab } = T;
+      if (ip === 0) encabezadoPDF(T.lineas.slice(0, T.ih), enc);
+      const xDesc = xB ?? cab.concepto?.x ?? cab.codigo.x + cab.codigo.w + 20;
+      const xNum = cab.unidad - 25; // de aquí a la derecha: unidad y cifras
+      const cols = [["unidad", cab.unidad], ["precio", cab.precio], ["op", cab.op], ["cantidad", cab.cantidad], ["importe", cab.importe], ["pct", cab.pct]].filter(c => c[1] !== undefined);
+      const colDe = it => { const c = it.x + it.w / 2; return cols.reduce((m, k) => Math.abs(k[1] - c) < Math.abs(m[1] - c) ? k : m)[0]; };
+      // renglones; los que solo traen cifras se pegan al renglón con texto más cercano (≤ 6 pt)
+      const lineas = T.lineas.slice(T.ih + 1).map(l => ({ y: l.y, its: l.its.slice() }));
+      const soloCifras = l => l.its.every(it => it.x >= xNum);
+      for (const l of lineas.filter(soloCifras)) {
+        const cerca = lineas.filter(o => o !== l && !soloCifras(o) && Math.abs(o.y - l.y) <= 6).sort((p, q) => Math.abs(p.y - l.y) - Math.abs(q.y - l.y))[0];
+        if (cerca) { cerca.its.push(...l.its); l.its = []; }
+      }
+      for (const l of lineas) {
+        if (!l.its.length) continue;
+        l.its.sort((p, q) => p.x - q.x);
+        const t = texto(l.its);
+        if (/^(p[aá]gina|hoja)\s+\d/i.test(t)) continue;
+        const f = { modo: "excel", a: "", b: "", unidad: "", precio: null, op: "", cantidad: null, importe: null, pct: null, texto: t };
+        const a = [], b = [];
+        for (const it of l.its) {
+          if (it.x < xDesc - 1) { a.push(it); continue; }
+          if (it.x < xNum) { b.push(it); continue; }
+          const k = colDe(it), s = it.s.trim();
+          if (/%$/.test(s)) { const n = numero(s); if (f.pct === null && n !== null) f.pct = Number((n / 100).toFixed(8)); continue; }
+          if (k === "unidad") { if (!numero(s) || f.precio === null) f.unidad = limpia(f.unidad + " " + s); continue; }
+          if (k === "op") { if (/^[/*]$/.test(s)) f.op = s; else if (f.cantidad === null) f.cantidad = numero(s); continue; }
+          if (/^[/*]$/.test(s)) { f.op = s; continue; }
+          if (f[k] === null) f[k] = numero(s);
+        }
+        f.a = texto(a); f.b = texto(b);
+        // "Partida: 1" trae el número en la columna de unidad
+        if (/^partida:?$/i.test(f.a) && !f.b) { f.a = limpia("Partida: " + f.unidad); f.unidad = ""; f.texto = f.a; }
+        L.linea(f);
+      }
+    });
+    const R = L.fin();
+    R.encabezado = enc;
+    // El PDF muestra la cantidad redondeada (0.02 en vez de 0.015): si no da el importe, se toma la que sí lo da.
+    for (const x of R.analisis) for (const r of x.renglones) {
+      if (!r.precio || !r.importe || !r.cantidad || String(r.unidad).startsWith("%")) continue;
+      const mul = r2(r.precio * r.cantidad), div = r2(r.precio / r.cantidad);
+      if ((r.op === "*" && Math.abs(mul - r.importe) <= 0.011) || (r.op === "/" && Math.abs(div - r.importe) <= 0.011)) continue;
+      if (Math.abs(mul - r.importe) <= 0.011 || Math.abs(div - r.importe) <= 0.011) continue; // el importador avisa del operador cambiado
+      const nueva = r.op === "/" ? Number((r.precio / r.importe).toFixed(6)) : Number((r.importe / r.precio).toFixed(6));
+      R.avisos.push(`${x.clave} · ${r.clave}: con ${r.op === "/" ? "rendimiento" : "cantidad"} ${r.cantidad} no da el importe $${r.importe}; se usó ${nueva} (el PDF la muestra redondeada, revísala)`);
+      r.cantidad = nueva;
+    }
     return R;
   }
 
@@ -2383,7 +2474,7 @@ const IMP = (() => {
     return partes.join(" ");
   }
 
-  return { leerHoja, leerPDF, leerPresupuestoPDF, elegirHojas, importar, verificar, descripcionSugerida, lineasDePagina };
+  return { leerHoja, leerPDF, leerPDFPropio, leerPresupuestoPDF, elegirHojas, importar, verificar, descripcionSugerida, lineasDePagina };
 })();
 if (typeof module !== "undefined") module.exports = IMP;
 </script>
@@ -5278,10 +5369,11 @@ async function procesaArchivos(lista) {
         const paginas = await paginasPDF(f, avance);
         const letras = paginas.reduce((a, p) => a + p.reduce((b, it) => b + it.s.replace(/\s/g, "").length, 0), 0);
         if (letras < 30 * paginas.length) throw new Error(`${f.name} parece escaneado: sus páginas son imágenes y no traen texto que se pueda leer. Importa el Excel o el PDF original (el que se guarda o imprime desde el programa), no una foto o escaneo.`);
-        const L = IMP.leerPDF(paginas, f.name);
-        // sin tarjetas de análisis: probar como presupuesto (catálogo con cantidades y P.U.)
-        const P = L.analisis.length ? null : IMP.leerPresupuestoPDF(paginas, f.name);
-        lecturas.push(P && P.analisis.length ? P : L);
+        // tarjetas de Neodata; si no, tarjetas con el formato propio (Op.); si no, presupuesto (catálogo con cantidades y P.U.)
+        let L = IMP.leerPDF(paginas, f.name);
+        if (!L.analisis.length) { const T = IMP.leerPDFPropio(paginas, f.name); if (T.analisis.some(x => x.renglones.length)) L = T; }
+        if (!L.analisis.length) { const P = IMP.leerPresupuestoPDF(paginas, f.name); if (P.analisis.length) L = P; }
+        lecturas.push(L);
       } else if (/\.(xlsx|xlsm|xls)$/i.test(f.name)) {
         avance("Leyendo " + f.name + "…");
         const X = await cargaXLSX();
@@ -5334,6 +5426,7 @@ function vImportar() {
       h("div", { class: "formatos" },
         h("div", null, h("b", { text: "Neodata en Excel" }), h("span", { text: "Tarjetas de análisis de precios unitarios (anexo E-3A-1) y análisis auxiliares o básicos (E-3A-2). Trae cuadrillas con su desglose y los % de mano de obra." })),
         h("div", null, h("b", { text: "Neodata en PDF" }), h("span", { text: "El PDF de “Análisis de precios unitarios” (Art. 45 RLOPySRM). Se lee el texto, no sirve un PDF escaneado." })),
+        h("div", null, h("b", { text: "Tarjetas en PDF de tu Excel" }), h("span", { text: "Tarjetas con Código, Concepto, Unidad, P. Unitario, Op., Cantidad e Importe impresas desde Excel. Se recalcula cada una y se compara con su precio." })),
         h("div", null, h("b", { text: "Presupuesto en PDF" }), h("span", { text: "Catálogo con Código, Concepto, Unidad, Cantidad, P. Unitario e Importe (Neodata, Opus o impreso desde Excel). Cada concepto entra con su precio sin desglose y el total se compara con el del documento." })),
         h("div", null, h("b", { text: "Excel propio de tarjetas" }), h("span", { text: "Tarjetas una tras otra con Código, Concepto, Unidad, P. Unitario, Op., Cantidad e Importe, como una hoja TPU." })),
         h("div", null, h("b", { text: "Respaldo o plantilla" }), h("span", { text: "Un .json exportado de APU Abierto o la plantilla de Excel del generador en Python." }))),
