@@ -5,7 +5,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const HTML = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
-const BLOQUES = ["util", "motor", "factores", "obrafn", "revision", "ejemplo"];
+const BLOQUES = ["util", "motor", "referencia", "sugerir", "factores", "obrafn", "revision", "ejemplo"];
 
 function bloque(id) {
   const m = HTML.match(new RegExp(`<script id="${id}">([\\s\\S]*?)</script>`));

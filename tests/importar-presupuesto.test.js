@@ -114,3 +114,43 @@ test("tarjetas en PDF con el formato propio (Op.): valores corridos de renglón 
   const res = IMP.importar([L], { fuente: "t.pdf" });
   assert.equal(res.verificacion.iguales, 1);
 });
+
+test("presupuesto en Excel: partidas anidadas, totales y encabezado", () => {
+  const n = null;
+  const filas = [
+    ["EMPRESA DE PRUEBA SA DE CV", n, n, n, n, n, n],
+    ["Obra:", "PUENTE DE PRUEBA", n, n, n, "Fecha:", 45960],
+    ["Lugar:", ", IRAPUATO, GUANAJUATO", n, n, n, "ART 45 A.IX RLOPySRM", n],
+    ["Código", "Concepto", "Unidad", "Cantidad", "P. Unitario", "Importe", "%"],
+    ["B", "PUENTE PARA CRUCE DE TUBERÍA", n, n, n, n, n],
+    ["01", "Excavación para estructuras.", n, n, n, n, n],
+    ["LM-001", "Excavación para estructuras en cualquier material", "m3", 220, 89.99, 19797.8, 0.0006],
+    ["01", "TOTAL Excavación para estructuras.", n, n, n, 19797.8, 0.0006],
+    ["02", "Topes antisísmicos.", n, n, n, n, n],
+    ["LM-002", "Concreto hidráulico f´c= 250 kg/cm²", "m3", 0.91, 9000, 8190, 0.0002],
+    [n, n, n, n, n, n, n],
+    ["LM-003", "Acero de refuerzo fy= 4200 kg/cm²", "KG", 113.22, 54.2, 6136.52, 0.0001],
+    ["02", "TOTAL Topes antisísmicos.", n, n, n, 14326.52, 0.0004],
+    ["B", "TOTAL PUENTE PARA CRUCE DE TUBERÍA", n, n, n, 34124.32, 0.1],
+    ["TOTAL DEL PRESUPUESTO MOSTRADO SIN IVA:", n, n, n, n, 34124.32, n],
+    ["IVA 16.00%", n, n, n, n, 5459.89, n],
+    ["TOTAL DEL PRESUPUESTO MOSTRADO:", n, n, n, n, 39584.21, n],
+    ["(* TREINTA Y NUEVE MIL QUINIENTOS OCHENTA Y CUATRO PESOS 21/100 M.N. *)", n, n, n, n, n, n],
+  ];
+  const hojas = [["Presupuesto", filas]];
+  assert.ok(!IMP.elegirHojas(hojas).some(L => L.analisis.some(x => x.renglones.length)), "no trae tarjetas");
+  const L = IMP.presupuestoDeHojas(hojas);
+  const c = JSON.parse(JSON.stringify(L.analisis.map(x => [x.clave, x.unidad, x.cantidadObra, x.puDoc, x.partida])));
+  assert.deepEqual(c, [
+    ["LM-001", "m3", 220, 89.99, "01 Excavación para estructuras."],
+    ["LM-002", "m3", 0.91, 9000, "02 Topes antisísmicos."],
+    ["LM-003", "KG", 113.22, 54.2, "02 Topes antisísmicos."],
+  ]);
+  assert.equal(L.presupuesto.totalDoc, 34124.32);
+  assert.equal(L.encabezado.obra, "PUENTE DE PRUEBA");
+  assert.equal(L.encabezado.lugar, "IRAPUATO, GUANAJUATO");
+  assert.equal(L.avisos.length, 0);
+  const res = IMP.importar([L], { fuente: "p.xlsx" });
+  assert.equal(Math.round(res.verificacion.total * 100) / 100, 34124.32);
+  assert.equal(res.presupuesto.partidas, 2);
+});

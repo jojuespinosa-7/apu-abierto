@@ -655,6 +655,7 @@ a.clave { color: var(--ink); text-decoration: underline; text-decoration-color: 
 .leyenda .l-barra { border-top: 8px solid var(--line); }
 .leyenda .l-prog { border-top: 2px dashed var(--ink); }
 .leyenda .l-real { border-top: 4px solid var(--accent); }
+.hero-incompleto { display: block; margin-top: 6px; color: var(--bad); font-size: 13px; text-decoration: underline; }
 .curva-s { width: 100%; height: auto; display: block; }
 .cs-grid { stroke: var(--line); stroke-width: 1; }
 .cs-txt { fill: var(--muted); font: 600 10px var(--f-ui, system-ui); }
@@ -1247,6 +1248,28 @@ input.dato:focus, input.campo:focus, select.campo:focus, textarea.campo:focus { 
 .guardado.cuenta i, .guardado.local i { background: var(--ok); }
 /* lo sugerido (por similitud o por IA) va con borde punteado; lo confirmado, sólido */
 .vered.auto { outline: 1.5px dashed var(--warn); outline-offset: -1.5px; }
+/* Borrador IA: ámbar punteado, nunca morado */
+.chip.ia { color: var(--ia) !important; background: transparent !important; border: 1px dashed var(--ia) !important; font-family: var(--f-sans, inherit); font-size: 12px; white-space: nowrap; }
+:root { --ia: #B45309; }
+:root[data-theme="dark"] { --ia: #F59E0B; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --ia: #F59E0B; } }
+.borrador-ia { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 12px 14px; border: 1.5px dashed var(--ia); border-radius: 12px; }
+.borrador-ia .nota { margin: 4px 0 0; }
+.t-comp tr.ia td { border-top: 1px dashed var(--ia); border-bottom: 1px dashed var(--ia); }
+.t-comp tr.ia td:first-child { box-shadow: inset 3px 0 0 var(--ia); }
+.sug-res { display: grid; gap: 12px; margin-top: 8px; max-height: 55vh; overflow: auto; }
+.sug-op { border: 1.5px dashed var(--ia); border-radius: 12px; padding: 12px; display: grid; gap: 8px; }
+.sug-cab { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.sug-cab .muted { margin-left: auto; }
+.sug-tag { margin-left: 6px; font-size: 12px; color: var(--ia); white-space: nowrap; }
+.t-sug { width: 100%; font-size: 14px; }
+.t-sug td, .t-sug th { padding: 4px 6px; }
+.sug-ia { padding: 10px 12px; border: 1px dashed var(--line); border-radius: 12px; }
+.sug-ia summary { cursor: pointer; font-weight: 600; }
+.sug-ia .campo { flex: 1; min-width: 180px; }
+.btn.ia { border-style: dashed !important; border-color: var(--ia) !important; color: var(--ia); }
+.oculto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+@media (max-width: 520px) { .t-sug th:nth-child(4), .t-sug td:nth-child(4) { display: none; } .t-sug { font-size: 13px; } }
 /* ====================== 7 reglas de UI: la luz viene de arriba, gris primero, el doble de aire ====================== */
 :root { --luz: inset 0 1px 0 rgba(255,255,255,.6); --sombra: 0 1px 2px rgba(9,9,11,.06), 0 1px 1px rgba(9,9,11,.03); --sombra-md: 0 8px 24px -6px rgba(9,9,11,.14), 0 2px 6px rgba(9,9,11,.06); }
 :root[data-theme="dark"] { --luz: inset 0 1px 0 rgba(255,255,255,.06); --sombra: 0 1px 2px rgba(0,0,0,.5); --sombra-md: 0 10px 28px -6px rgba(0,0,0,.7); }
@@ -1618,17 +1641,22 @@ select option, select optgroup { background-color: #FFFFFF; color: #09090B; }
 <style>
 #splash { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; background: #09090B; transition: opacity .35s ease; }
 #splash.fuera { opacity: 0; pointer-events: none; }
+/* la animación espera a que la app termine de arrancar: así no compite con la carga y no se traba */
+#splash:not(.anda) * { animation-play-state: paused !important; }
 #splash .sp-caja { display: flex; flex-direction: column; align-items: center; gap: 18px; font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-#splash .sp-logo { width: 120px; height: 120px; overflow: visible; }
-#splash .sp-a { opacity: 0; transform-box: fill-box; transform-origin: 50% 100%; animation: sp-a .45s cubic-bezier(.2,.8,.2,1) .15s forwards; }
-#splash .sp-barra { opacity: 0; transform-box: fill-box; transform-origin: 0% 50%; transform: rotate(-95deg); animation: sp-bisagra .75s .6s forwards; }
+/* todo lo que se mueve son capas HTML con transform/opacity: las anima la tarjeta gráfica aunque la app siga cargando */
+#splash .sp-logo { position: relative; width: 120px; height: 120px; }
+#splash .sp-a { position: absolute; inset: 0; opacity: 0; transform-origin: 50% 94%; will-change: transform, opacity; animation: sp-a .45s cubic-bezier(.2,.8,.2,1) .15s forwards; }
+#splash .sp-a svg { display: block; width: 100%; height: 100%; }
+#splash .sp-eje { position: absolute; left: 23.02px; top: 87.91px; width: 0; height: 0; transform: rotate(-15.8deg); }
+#splash .sp-barra { position: absolute; left: -6.98px; top: -6.98px; width: 90.70px; height: 13.95px; border-radius: 6.98px; background: #F97316; opacity: 0; transform-origin: 6.98px 6.98px; transform: rotate(-95deg); will-change: transform, opacity; animation: sp-bisagra .75s .6s forwards; }
 #splash .sp-txt { display: flex; overflow: hidden; padding: 4px 2px; font-size: 30px; line-height: 1; letter-spacing: -.03em; color: #FAFAFA; }
-#splash .sp-txt b, #splash .sp-txt i { display: inline-block; animation: sp-sube .4s cubic-bezier(.2,.8,.2,1) both; }
+#splash .sp-txt b, #splash .sp-txt i { display: inline-block; will-change: transform, opacity; animation: sp-sube .4s cubic-bezier(.2,.8,.2,1) both; }
 #splash .sp-txt b { font-weight: 700; animation-delay: 1.25s; }
 #splash .sp-txt i { font-style: normal; font-weight: 400; animation-delay: 1.45s; }
 #splash .sp-txt span { display: inline-block; margin: 0 .03em; color: #F97316; animation: sp-raya .4s cubic-bezier(.2,.9,.3,1.3) 1.35s both; }
 #splash .sp-sub { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: #71717A; animation: sp-fade .4s ease 1.65s both; }
-@keyframes sp-a { from { opacity: 0; transform: translateY(18%) scale(.9); } to { opacity: 1; transform: none; } }
+@keyframes sp-a { from { opacity: 0; transform: translateY(14px) scale(.9); } to { opacity: 1; transform: none; } }
 @keyframes sp-bisagra {
   0% { opacity: 1; transform: rotate(-95deg); animation-timing-function: cubic-bezier(.55,0,1,.6); }
   55% { transform: rotate(8deg); animation-timing-function: ease-out; }
@@ -1643,16 +1671,19 @@ select option, select optgroup { background-color: #FFFFFF; color: #09090B; }
 header .marca .iso { background: none; border: 0; box-shadow: none; padding: 0; border-radius: 0; color: var(--ink); }
 </style>
 <div id="splash" role="status" aria-label="Cargando APU Abierto"><div class="sp-caja">
-<svg class="sp-logo" viewBox="84 84 344 344" aria-hidden="true"><path class="sp-a" d="M256 104L404 408H344L256 222L168 408H108Z" fill="#FAFAFA"/><g transform="translate(150 336) rotate(-15.8)"><path class="sp-barra" d="M0 0H220" stroke="#F97316" stroke-width="40" stroke-linecap="round" fill="none"/></g></svg>
+<div class="sp-logo" aria-hidden="true"><div class="sp-a"><svg viewBox="84 84 344 344"><path d="M256 104L404 408H344L256 222L168 408H108Z" fill="#FAFAFA"/></svg></div><div class="sp-eje"><div class="sp-barra"></div></div></div>
 <div class="sp-txt"><b>APU</b><span>/</span><i>abierto</i></div>
 <div class="sp-sub">Precios unitarios</div></div></div>
 <script>
 (function () {
-  var t0 = Date.now(), quieto = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches, min = quieto ? 400 : 2500;
+  var quieto = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches, dura = quieto ? 400 : 2500;
   function quita() { var s = document.getElementById("splash"); if (!s || s.classList.contains("fuera")) return; s.classList.add("fuera"); setTimeout(function () { s.remove(); }, 400); }
-  function listo() { setTimeout(quita, Math.max(0, min - (Date.now() - t0))); }
-  if (document.readyState === "complete") listo(); else window.addEventListener("load", listo);
-  setTimeout(quita, 4500);
+  function anda() {
+    var s = document.getElementById("splash"); if (!s) return;
+    requestAnimationFrame(function () { requestAnimationFrame(function () { s.classList.add("anda"); setTimeout(quita, dura); }); });
+  }
+  if (document.readyState === "complete") anda(); else window.addEventListener("load", anda);
+  setTimeout(quita, 8000);
   document.getElementById("splash").addEventListener("click", quita);
 })();
 </script>
@@ -2319,6 +2350,74 @@ const IMP = (() => {
   }
 
   /* ------------------------------------------------------------------
+     Excel de presupuesto (catálogo): Código, Concepto, Unidad, Cantidad,
+     P. Unitario, Importe. Partidas anidadas (renglón con código y nombre sin
+     números, cerradas por su renglón "TOTAL …") y totales al final.
+     ------------------------------------------------------------------ */
+  function leerPresupuestoHoja(filas, nombre) {
+    const R = { origen: "Excel · " + nombre, analisis: [], params: {}, avisos: [], encabezado: {}, presupuesto: { totales: [] } };
+    const P = R.presupuesto, enc = R.encabezado;
+    const may = c => sinAcentos(limpia(c)).toUpperCase();
+    let ih = -1, col = null;
+    for (let i = 0; i < Math.min(filas.length, 60) && ih < 0; i++) {
+      const t = (filas[i] || []).map(may);
+      const pos = p => t.findIndex(p);
+      const c = { a: pos(x => x === "CODIGO" || x === "CLAVE"), b: pos(x => x.startsWith("CONCEPTO") || x.startsWith("DESCRIPCION")), unidad: pos(x => x.startsWith("UNIDAD") || x === "U" || x === "UD"),
+        cantidad: pos(x => x.startsWith("CANTIDAD")), precio: pos(x => x.startsWith("P. UNITARIO") || x.startsWith("P.U") || x.startsWith("PRECIO")), importe: pos(x => x.startsWith("IMPORTE") || x === "TOTAL") };
+      if (c.a >= 0 && c.b >= 0 && c.unidad >= 0 && c.cantidad >= 0 && c.precio >= 0 && !t.some(x => /^OP\.?$/.test(x))) { ih = i; col = c; }
+    }
+    if (ih < 0) return R;
+    const etiquetas = { "OBRA": "obra", "CLIENTE": "cliente", "DEPENDENCIA": "cliente", "CONCURSO NO": "concurso", "CONCURSO NO.": "concurso", "LICITACION": "concurso", "FECHA": "fecha", "LUGAR": "lugar", "CIUDAD": "ciudad", "MUNICIPIO": "ciudad", "UBICACION": "lugar" };
+    for (const fila of filas.slice(0, ih)) (fila || []).forEach((c, k) => {
+      const clave = etiquetas[may(c).replace(/:$/, "")];
+      if (!clave || enc[clave] !== undefined) return;
+      const v = fila.slice(k + 1).find(x => x !== null && x !== undefined && limpia(x) !== "" && limpia(x) !== "0");
+      if (v !== undefined) enc[clave] = clave === "fecha" ? fechaISO(v) : limpia(String(v).replace(/_x000d_/gi, " ")).replace(/^[,\s]+/, "");
+    });
+    const pila = [];
+    let act = null;
+    for (const f of filas.slice(ih + 1)) {
+      const fila = f || [];
+      const a = limpia(fila[col.a]), b = limpia(fila[col.b]);
+      const cantidad = numero(fila[col.cantidad]), pu = numero(fila[col.precio]), importe = col.importe >= 0 ? numero(fila[col.importe]) : null;
+      const A = may(a), B = may(b);
+      if (!a && !b) continue;
+      if (/^(SUB)?TOTAL\b|^I\.?V\.?A\.?\b/.test(A)) {
+        const valor = importe ?? fila.map(numero).filter(x => x !== null).pop() ?? null;
+        if (valor !== null) P.totales.push({ texto: a.replace(/:$/, ""), valor });
+        act = null; continue;
+      }
+      if (/^(SUB)?TOTAL\b/.test(B)) { // cierra la partida de ese código
+        const i = pila.map(p => p.codigo).lastIndexOf(a);
+        if (i >= 0) pila.length = i; else if (pila.length) pila.pop();
+        act = null; continue;
+      }
+      if (cantidad !== null && pu !== null && b) {
+        const imp = importe ?? r2(cantidad * pu);
+        act = { clave: a, descripcion: b, unidad: limpia(fila[col.unidad]), renglones: [], cantidadObra: cantidad, partida: pila.length ? pila[pila.length - 1].nombre : "",
+          cdDoc: null, puDoc: pu, soloPU: true, importeDoc: imp };
+        if (!a) R.avisos.push(`Concepto sin código: “${b.slice(0, 50)}…”`);
+        if (Math.abs(r2(cantidad * pu) - r2(imp)) > 0.011) R.avisos.push(`${a || "?"}: ${cantidad} × $${pu} da $${r2(cantidad * pu)}, el documento dice $${imp}`);
+        R.analisis.push(act); continue;
+      }
+      if (a && b && cantidad === null && pu === null) { pila.push({ codigo: a, nombre: limpia(a + " " + b) }); act = null; continue; }
+      if (!a && b && act && cantidad === null && pu === null && !/^\(\*/.test(b)) act.descripcion = limpia(act.descripcion + " " + b);
+    }
+    const sinIva = P.totales.find(x => /sin\s+i\.?v\.?a|antes\s+de\s+i\.?v\.?a/i.test(x.texto));
+    const iva = P.totales.find(x => /^i\.?v\.?a/i.test(x.texto));
+    const iIva = iva ? P.totales.indexOf(iva) : -1;
+    P.totalDoc = sinIva ? sinIva.valor : (iIva > 0 ? P.totales[iIva - 1].valor : (P.totales.length ? P.totales[P.totales.length - 1].valor : null));
+    if (P.totalDoc !== null) P.totalDoc = r2(P.totalDoc);
+    P.ivaDoc = iva ? iva.valor : null;
+    P.sumaImportes = r2(R.analisis.reduce((s, x) => s + (x.importeDoc || 0), 0));
+    return R;
+  }
+  /* De un libro sin tarjetas: la hoja que más conceptos de presupuesto trae. */
+  function presupuestoDeHojas(hojas) {
+    return hojas.map(([nombre, filas]) => leerPresupuestoHoja(filas, nombre)).filter(L => L.analisis.length).sort((p, q) => q.analisis.length - p.analisis.length)[0] || null;
+  }
+
+  /* ------------------------------------------------------------------
      Construye la obra (catálogo + tarjetas) a partir de lo leído
      ------------------------------------------------------------------ */
   function componente(r, redondeo, avisos) {
@@ -2479,7 +2578,7 @@ const IMP = (() => {
     return partes.join(" ");
   }
 
-  return { leerHoja, leerPDF, leerPDFPropio, leerPresupuestoPDF, elegirHojas, importar, verificar, descripcionSugerida, lineasDePagina };
+  return { leerHoja, leerPDF, leerPDFPropio, leerPresupuestoPDF, leerPresupuestoHoja, presupuestoDeHojas, elegirHojas, importar, verificar, descripcionSugerida, lineasDePagina };
 })();
 if (typeof module !== "undefined") module.exports = IMP;
 </script>
@@ -2788,8 +2887,71 @@ const PDFT = (() => {
     return doc;
   }
 
+  /* Resumen de la obra con la misma plantilla de las estimaciones: membrete, franja de título,
+     tablas con bordes y firmas. D = { fecha, vigente, estimado, estimaciones: [{numero, inicio, fin, imp, acumulado}],
+     cambios: {original, aditivas, deductivas, extras, vigente} } */
+  function resumenPDF(jsPDF, S, D, opc = {}) {
+    const doc = new jsPDF({ unit: "pt", format: "letter", orientation: "portrait", compress: true });
+    const M = datosMembrete(S, opc.ajustes);
+    const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), x0 = 28, x1 = W - 28;
+    const fechaMX = f => { const m = String(f || "").match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? `${m[3]}/${m[2]}/${m[1]}` : (f || "—"); };
+    const titulo = `RESUMEN DE LA OBRA AL ${fechaMX(D.fecha)}`;
+    const top = membrete(doc, M, titulo) + 6;
+    const base = { font: "helvetica", fontSize: 8.5, cellPadding: 3.5, textColor: 0, lineColor: [150, 150, 150], lineWidth: 0.3, valign: "middle" };
+    const cabeza = { fillColor: BEIGE, textColor: 0, fontStyle: "bold", halign: "center" };
+    const margen = { left: x0, right: W - x1, top, bottom: 50 };
+    const otraHoja = () => { if (doc.internal.getCurrentPageInfo().pageNumber > 1) membrete(doc, M, titulo); };
+    const avance = D.vigente ? D.estimado / D.vigente : 0;
+    // avance financiero
+    doc.autoTable({
+      startY: top, margin: margen, theme: "grid", styles: base, headStyles: cabeza, didDrawPage: otraHoja,
+      head: [["Monto vigente", "Estimado a la fecha", "Avance financiero", "Por estimar"]],
+      body: [[money(D.vigente), money(D.estimado), pctTxt(avance, 2), money(D.vigente - D.estimado)]],
+      bodyStyles: { halign: "center", fontStyle: "bold", fontSize: 10 },
+    });
+    // estimaciones
+    const filas = D.estimaciones.map(e => [String(e.numero), `${fechaMX(e.inicio)} al ${fechaMX(e.fin)}`, money(e.imp), money(e.acumulado), D.vigente ? pctTxt(e.acumulado / D.vigente, 2) : "—"]);
+    doc.autoTable({
+      startY: doc.lastAutoTable.finalY + 14, margin: margen, theme: "grid", styles: base, headStyles: cabeza, didDrawPage: otraHoja,
+      head: [[{ content: "ESTIMACIONES", colSpan: 5 }], ["Estimación", "Periodo", "Importe", "Acumulado", "% acumulado"]],
+      body: filas.length ? filas : [[{ content: "Aún no hay estimaciones.", colSpan: 5, styles: { halign: "center" } }]],
+      foot: filas.length ? [[{ content: "Total estimado", colSpan: 2 }, money(D.estimado), "", ""]] : undefined,
+      footStyles: { fillColor: BEIGE, textColor: 0, fontStyle: "bold", halign: "right" },
+      columnStyles: { 0: { cellWidth: 70, halign: "center" }, 1: { cellWidth: "auto", halign: "center" }, 2: { cellWidth: 105, halign: "right" }, 3: { cellWidth: 105, halign: "right" }, 4: { cellWidth: 80, halign: "right" } },
+    });
+    // cambios al contrato
+    const C = D.cambios;
+    doc.autoTable({
+      startY: doc.lastAutoTable.finalY + 14, margin: margen, theme: "grid", styles: base, headStyles: cabeza, didDrawPage: otraHoja,
+      head: [[{ content: "CAMBIOS AL CONTRATO", colSpan: 2 }]],
+      body: [["Contrato original", money(C.original)], ["Aditivas", "+ " + money(C.aditivas)], ["Deductivas", "- " + money(C.deductivas)], ["Extraordinarios autorizados", "+ " + money(C.extras)],
+        [{ content: "Monto vigente", styles: { fontStyle: "bold", fillColor: BEIGE } }, { content: money(C.vigente), styles: { fontStyle: "bold", fillColor: BEIGE } }]],
+      columnStyles: { 1: { cellWidth: 150, halign: "right" } },
+    });
+    let y = doc.lastAutoTable.finalY + 14;
+    doc.setFont("helvetica", "bold"); doc.setFontSize(7.5); doc.setTextColor(0);
+    doc.text(`Monto vigente: (*${letras(C.vigente)}*)`, x1, y, { align: "right" });
+    doc.setFont("helvetica", "normal"); doc.text("Importes antes de IVA.", x0, y);
+    // firmas
+    let yf = y + 60;
+    if (yf > H - 60) { doc.addPage(); yf = membrete(doc, M, titulo) + 70; }
+    const anchos = (x1 - x0) / 3;
+    doc.setDrawColor(0); doc.setLineWidth(0.6);
+    ["ELABORÓ", "REVISÓ", "AUTORIZÓ"].forEach((t, i) => {
+      const cx = x0 + anchos * i + anchos / 2;
+      doc.line(cx - 70, yf, cx + 70, yf);
+      doc.setFont("helvetica", "bold"); doc.setFontSize(7.5); doc.text(t, cx, yf + 9, { align: "center" });
+      const fz = (opc.firmas || [])[i] || {};
+      if (fz.nombre) { doc.setFontSize(8.5); doc.text(txt(fz.nombre).toUpperCase(), cx, yf + 19, { align: "center" }); }
+      if (fz.cargo) { doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); doc.text(txt(fz.cargo), cx, yf + (fz.nombre ? 28 : 19), { align: "center" }); }
+    });
+    pies(doc, M);
+    doc.setProperties({ title: `Resumen - ${S.obra.nombre || ""}`, creator: "APU Abierto" });
+    return doc;
+  }
+
   const nombreArchivo = t => String(t || "tarjeta").normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 80) || "tarjeta";
-  return { crear, estimacionPDF, importeConLetra, letras, nombreArchivo };
+  return { crear, estimacionPDF, resumenPDF, importeConLetra, letras, nombreArchivo };
 })();
 if (typeof module !== "undefined") module.exports = PDFT;
 </script>
@@ -2864,6 +3026,302 @@ function refEvalua(valor, p, tolerancia = REF_PARAM.tolerancia, extremo = REF_PA
   return { desv, rango, nivel, veredicto, texto };
 }
 if (typeof module !== "undefined") module.exports = { refCrea, refEvalua, refTokens, refUnidad, REF_PARAM };
+</script>
+
+<script id="sugerir">
+/* Tarjeta sugerida (Borrador IA). Sin dependencias del DOM.
+   A partir de la descripción y la unidad de un concepto propone componentes de dos fuentes:
+     1. tus propias tarjetas parecidas (misma unidad), copiadas tal cual;
+     2. plantillas de conceptos comunes con rendimientos típicos, ligadas a los insumos de tu catálogo.
+   Lo que no está en tu catálogo sale como insumo nuevo sin precio. Todo es borrador: hay que revisarlo.
+   Cada opción: { id, fuente: "obra" | "plantilla" | "ia", titulo, detalle, score, lineas: [linea] }
+   linea: { seccion: "MAT" | "MO" | "EQ", tipo: "i" | "a", ref?, nuevo?: { descripcion, unidad, tipo }, cantidad, rendimiento, texto } */
+
+/* Factores entre unidades de la misma magnitud (cuántas unidades base vale cada una). */
+const SUG_MAGNITUD = {
+  kg: ["masa", 1], ton: ["masa", 1000], bulto: ["masa", 50], saco: ["masa", 50], bto: ["masa", 50],
+  lt: ["vol", 1], l: ["vol", 1], m3: ["vol", 1000],
+  hora: ["tiempo", 1], h: ["tiempo", 1], jor: ["tiempo", 8], dia: ["tiempo", 8], turno: ["tiempo", 8],
+};
+/* Cuántas unidades `a` hay en una unidad `de` (kg→ton = 0.001). null si no se pueden convertir. */
+function sugFactor(de, a) {
+  const u1 = refUnidad(de), u2 = refUnidad(a);
+  if (u1 === u2) return 1;
+  const m1 = SUG_MAGNITUD[u1], m2 = SUG_MAGNITUD[u2];
+  if (!m1 || !m2 || m1[0] !== m2[0]) return null;
+  return m1[1] / m2[1];
+}
+
+/* Plantillas. kw: alternativas de palabras que deben aparecer todas (en orden de preferencia).
+   Renglones: [seccion, descripción, unidad, {q: cantidad} | {r: rendimiento}, kw, extra]
+   Una cuadrilla ("CUA") lleva miembros [descripción, kw, número de personas] y su rendimiento es de toda la cuadrilla. */
+const SUG_K = {
+  cemento: [["cemento", "gris"], ["cemento"]], arena: [["arena"]], grava: [["grava"]], agua: [["agua"]],
+  peon: [["peon"], ["ayudante"]], albanil: [["oficial", "albanil"], ["albanil"]], cabo: [["cabo"]],
+  fierrero: [["fierrero"], ["armador"]], carpintero: [["carpintero"]], pintor: [["pintor"]], ayudante: [["ayudante"], ["peon"]],
+  revolvedora: [["revolvedora"]], vibrador: [["vibrador"]],
+};
+/* Dosificación aproximada por m³ de concreto hecho en obra según f'c (cemento en t). */
+const SUG_FC = { 100: 0.27, 150: 0.31, 200: 0.35, 250: 0.39, 300: 0.44 };
+function sugMezcla(fc, volumen) {
+  const llaves = Object.keys(SUG_FC).map(Number);
+  const f = llaves.reduce((a, b) => Math.abs(b - fc) < Math.abs(a - fc) ? b : a, 200);
+  return [
+    ["MAT", "Cemento gris CPC 30R", "t", { q: SUG_FC[f] * volumen }, SUG_K.cemento],
+    ["MAT", "Arena", "m3", { q: 0.5 * volumen }, SUG_K.arena],
+    ["MAT", "Grava de 3/4\"", "m3", { q: 0.66 * volumen }, SUG_K.grava],
+    ["MAT", "Agua", "m3", { q: 0.23 * volumen }, SUG_K.agua],
+  ];
+}
+/* Mortero cemento-arena 1:4 por volumen de mortero. */
+const sugMortero = v => [
+  ["MAT", "Cemento gris CPC 30R", "t", { q: 0.35 * v }, SUG_K.cemento],
+  ["MAT", "Arena", "m3", { q: 1.1 * v }, SUG_K.arena],
+  ["MAT", "Agua", "m3", { q: 0.27 * v }, SUG_K.agua],
+];
+const sugCuadrilla = (texto, r, miembros) => ["CUA", texto, "jor", { r }, null, miembros];
+const CUA_ALB_PEON = n => [["Oficial albañil", SUG_K.albanil, 1], ["Peón", SUG_K.peon, n], ["Cabo de oficios", SUG_K.cabo, 0.1]];
+
+const SUG_PLANTILLAS = [
+  { id: "concreto", titulo: "Concreto hecho en obra", u: "m3", kw: [["concreto"]], no: ["firme", "plantilla", "banqueta", "guarnicion"],
+    arma: p => [...sugMezcla(p.fc || 200, 1.03),
+      sugCuadrilla("1 oficial albañil + 4 peones", 6, CUA_ALB_PEON(4)),
+      ["EQ", "Revolvedora de concreto de 1 saco", "hr", { r: 0.75 }, SUG_K.revolvedora],
+      ["EQ", "Vibrador para concreto", "hr", { r: 0.75 }, SUG_K.vibrador]] },
+  { id: "firme", titulo: "Firme de concreto", u: "m2", kw: [["firme"], ["piso", "concreto"]],
+    arma: p => { const e = p.espesor || 10; return [...sugMezcla(p.fc || 150, e / 100 * 1.05),
+      sugCuadrilla("1 oficial albañil + 2 peones", 25 * 10 / e, CUA_ALB_PEON(2)),
+      ["EQ", "Revolvedora de concreto de 1 saco", "hr", { r: 6 * 10 / e }, SUG_K.revolvedora]]; } },
+  { id: "plantilla", titulo: "Plantilla de concreto pobre", u: "m2", kw: [["plantilla"]],
+    arma: p => { const e = p.espesor || 5; return [...sugMezcla(p.fc || 100, e / 100 * 1.05),
+      sugCuadrilla("1 oficial albañil + 2 peones", 35 * 5 / e, CUA_ALB_PEON(2))]; } },
+  { id: "muro-block", titulo: "Muro de block de concreto", u: "m2", kw: [["muro", "block"], ["muro", "bloque"], ["block"]],
+    arma: () => [["MAT", "Block de concreto 15x20x40 cm", "pza", { q: 13.13 }, [["block"], ["bloque"]]], ...sugMortero(0.018),
+      sugCuadrilla("1 oficial albañil + 1 peón", 9, CUA_ALB_PEON(1))] },
+  { id: "muro-tabique", titulo: "Muro de tabique rojo recocido", u: "m2", kw: [["muro", "tabique"], ["tabique"], ["muro", "ladrillo"]],
+    arma: () => [["MAT", "Tabique rojo recocido 7x14x28 cm", "pza", { q: 57 }, [["tabique"], ["ladrillo"]]], ...sugMortero(0.035),
+      sugCuadrilla("1 oficial albañil + 1 peón", 7, CUA_ALB_PEON(1))] },
+  { id: "aplanado", titulo: "Aplanado de mortero cemento-arena", u: "m2", kw: [["aplanado"], ["repellado"], ["enjarre"]],
+    arma: p => { const e = p.espesor || 2; return [...sugMortero(e / 100 * 1.15), sugCuadrilla("1 oficial albañil + 1 peón", 12 * 2 / e, CUA_ALB_PEON(1))]; } },
+  { id: "excavacion-mano", titulo: "Excavación a mano", u: "m3", kw: [["excavacion"], ["zanja"]], no: ["maquina", "retroexcavadora", "mecanica", "mecanico"],
+    arma: p => [sugCuadrilla("1 peón", p.tipoI ? 4.5 : 3.5, [["Peón", SUG_K.peon, 1], ["Cabo de oficios", SUG_K.cabo, 0.1]])] },
+  { id: "excavacion-maquina", titulo: "Excavación con máquina", u: "m3", kw: [["excavacion", "maquina"], ["excavacion", "retroexcavadora"], ["excavacion", "mecanica"], ["excavacion", "medio", "mecanico"]],
+    arma: () => [["EQ", "Retroexcavadora (costo horario con operador)", "hr", { r: 20 }, [["retroexcavadora"], ["retro"]]],
+      sugCuadrilla("1 peón", 40, [["Peón", SUG_K.peon, 1], ["Cabo de oficios", SUG_K.cabo, 0.1]])] },
+  { id: "relleno", titulo: "Relleno compactado con bailarina", u: "m3", kw: [["relleno"]],
+    arma: () => [["MAT", "Agua", "m3", { q: 0.15 }, SUG_K.agua],
+      ["EQ", "Compactador de impacto (bailarina)", "hr", { r: 1.5 }, [["bailarina"], ["compactador"]]],
+      sugCuadrilla("1 peón", 6, [["Peón", SUG_K.peon, 1], ["Cabo de oficios", SUG_K.cabo, 0.1]])] },
+  { id: "acero", titulo: "Acero de refuerzo habilitado y armado", u: "kg", kw: [["acero", "refuerzo"], ["varilla"], ["habilitado", "armado"]],
+    arma: () => [["MAT", "Varilla corrugada fy=4200 kg/cm²", "kg", { q: 1.07 }, [["varilla"], ["acero", "refuerzo"]]],
+      ["MAT", "Alambre recocido", "kg", { q: 0.02 }, [["alambre", "recocido"], ["alambre"]]],
+      sugCuadrilla("1 oficial fierrero + 1 ayudante", 250, [["Oficial fierrero", SUG_K.fierrero, 1], ["Ayudante", SUG_K.ayudante, 1], ["Cabo de oficios", SUG_K.cabo, 0.1]])] },
+  { id: "cimbra", titulo: "Cimbra de madera, acabado común", u: "m2", kw: [["cimbra"]],
+    arma: () => [["MAT", "Madera de pino de 3a", "pt", { q: 2.5 }, [["madera", "pino"], ["madera"], ["duela"]]],
+      ["MAT", "Triplay de pino de 16 mm", "hoja", { q: 0.085 }, [["triplay"], ["cimbraplay"]]],
+      ["MAT", "Clavo de 2 1/2\" a 4\"", "kg", { q: 0.15 }, [["clavo"]]],
+      ["MAT", "Diésel (desmoldante)", "lt", { q: 0.2 }, [["diesel"], ["desmoldante"]]],
+      sugCuadrilla("1 oficial carpintero + 1 ayudante", 8, [["Oficial carpintero", SUG_K.carpintero, 1], ["Ayudante", SUG_K.ayudante, 1], ["Cabo de oficios", SUG_K.cabo, 0.1]])] },
+  { id: "pintura", titulo: "Pintura vinílica en muros, dos manos", u: "m2", kw: [["pintura", "vinilica"], ["pintura"]],
+    arma: () => [["MAT", "Pintura vinílica", "lt", { q: 0.22 }, [["pintura", "vinilica"], ["pintura"]]],
+      ["MAT", "Sellador vinílico", "lt", { q: 0.1 }, [["sellador"]]],
+      sugCuadrilla("1 oficial pintor", 40, [["Oficial pintor", SUG_K.pintor, 1], ["Cabo de oficios", SUG_K.cabo, 0.1]])] },
+  { id: "trazo", titulo: "Limpieza, trazo y nivelación", u: "m2", kw: [["trazo"], ["limpieza", "terreno"], ["nivelacion"]],
+    arma: () => [["MAT", "Cal hidratada", "kg", { q: 0.06 }, [["cal"]]],
+      ["EQ", "Nivel o estación total", "hr", { r: 60 }, [["estacion", "total"], ["nivel"], ["transito"]]],
+      sugCuadrilla("1 cabo + 1 peón", 150, [["Peón", SUG_K.peon, 1], ["Cabo de oficios", SUG_K.cabo, 1]])] },
+];
+
+/* Datos que cambian la plantilla: f'c, espesor en cm y tipo de material. */
+function sugParametros(texto) {
+  const t = String(texto ?? "").normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  const p = {};
+  const fc = t.match(/f\s*['’´]?\s*c\s*=?\s*(\d{2,3})/);
+  if (fc) p.fc = Number(fc[1]);
+  const esp = t.match(/(\d+(?:[.,]\d+)?)\s*cm\b(?![\d²])\.?\s*(?:de\s+)?(?:espesor|grueso)/) || t.match(/(?:espesor|grueso|e\s*=)\s*(?:de\s+)?(\d+(?:[.,]\d+)?)\s*cm/);
+  if (esp) p.espesor = Number(esp[1].replace(",", "."));
+  if (/tipo\s*(i\b|1\b)/.test(t)) p.tipoI = true;
+  return p;
+}
+
+/* Busca en el catálogo el insumo (o la cuadrilla) que corresponde a un renglón de plantilla. */
+function sugCatalogo(S) {
+  const ins = Object.values(S.insumos || {}).map(x => ({ x, t: new Set(refTokens(x.descripcion + " " + (x.clave || ""))) }));
+  const cuas = Object.values(S.auxiliares || {}).filter(a => a.tipo === "CUADRILLA").map(x => ({ x, t: new Set(refTokens(x.descripcion)) }));
+  /* Mejor insumo del tipo pedido que tenga todas las palabras de alguna alternativa, en orden de preferencia,
+     y con una unidad convertible. Desempata por las palabras en común con la descripción de la plantilla. */
+  function insumo(tipo, kw, texto, unidad) {
+    const q = refTokens(texto);
+    for (const alt of kw || []) {
+      let mejor = null;
+      for (const d of ins) {
+        if (d.x.tipo !== tipo || !alt.every(w => d.t.has(w))) continue;
+        const f = sugFactor(unidad, d.x.unidad);
+        if (f === null) continue;
+        const comun = q.filter(w => d.t.has(w)).length / Math.max(q.length, d.t.size);
+        const s = comun + (Number(d.x.precio) > 0 ? 0.01 : 0);
+        if (!mejor || s > mejor.s) mejor = { s, x: d.x, f };
+      }
+      if (mejor) return mejor;
+    }
+    return null;
+  }
+  /* Cuadrilla ya armada con casi las mismas palabras (incluye el número de personas). */
+  function cuadrilla(texto) {
+    const q = new Set(refTokens(texto));
+    let mejor = null;
+    for (const d of cuas) {
+      const nums = s => [...s].filter(w => /^\d/.test(w)).sort().join(" ");
+      if (nums(q) !== nums(d.t)) continue;
+      let comun = 0; for (const w of q) if (d.t.has(w)) comun++;
+      const j = comun / (q.size + d.t.size - comun || 1);
+      if (j >= 0.75 && (!mejor || j > mejor.j)) mejor = { j, x: d.x };
+    }
+    return mejor;
+  }
+  return { insumo, cuadrilla };
+}
+
+/* Convierte los renglones de una plantilla en líneas ligadas al catálogo. k: unidades de plantilla por unidad del concepto. */
+function sugLineas(S, renglones, k = 1) {
+  const cat = sugCatalogo(S);
+  const out = [];
+  const una = (sec, texto, unidad, v, kw) => {
+    const m = cat.insumo(sec, kw, texto, unidad);
+    const l = { seccion: sec, tipo: "i", texto, cantidad: null, rendimiento: null };
+    if (m) l.ref = m.x.id; else l.nuevo = { descripcion: texto, unidad, tipo: sec };
+    const f = m ? m.f : 1;
+    if (v.q !== undefined) l.cantidad = +(v.q * k * f).toPrecision(6);
+    else l.rendimiento = +(v.r / k / f).toPrecision(6);
+    return l;
+  };
+  for (const [sec, texto, unidad, v, kw, miembros] of renglones) {
+    if (sec !== "CUA") { out.push(una(sec, texto, unidad, v, kw)); continue; }
+    const c = cat.cuadrilla(texto);
+    if (c) { out.push({ seccion: "MO", tipo: "a", ref: c.x.id, texto, cantidad: null, rendimiento: +(v.r / k).toPrecision(6) }); continue; }
+    for (const [desc, kwm, n] of miembros) out.push(una("MO", desc, "jor", { r: v.r / n }, kwm));
+  }
+  return out;
+}
+
+/* Opciones de tarjeta para una descripción y unidad. */
+function sugiereTarjeta(S, descripcion, unidad, opc = {}) {
+  const max = opc.max || 4;
+  const q = [...new Set(refTokens(refNucleo(descripcion)))];
+  const u = refUnidad(unidad);
+  const opciones = [];
+  /* 1. tarjetas propias parecidas */
+  const cons = Object.values(S.conceptos || {}).filter(c => (c.comps || []).length && c.id !== opc.excluir);
+  if (q.length && cons.length) {
+    const docs = cons.map(c => ({ c, t: new Set(refTokens(refNucleo(c.descripcion))) }));
+    const df = new Map();
+    for (const d of docs) for (const w of d.t) df.set(w, (df.get(w) || 0) + 1);
+    const idf = w => Math.log(1 + docs.length / (1 + (df.get(w) || 0))) + 0.5;
+    let nq = 0; for (const w of q) nq += idf(w) ** 2;
+    const parecidas = [];
+    for (const d of docs) {
+      if (u && refUnidad(d.c.unidad) !== u) continue;
+      let s = 0, nd = 0;
+      for (const w of d.t) nd += idf(w) ** 2;
+      for (const w of q) if (d.t.has(w)) s += idf(w) ** 2;
+      const score = s / Math.sqrt(nq * nd || 1);
+      if (score >= 0.3) parecidas.push({ c: d.c, score });
+    }
+    parecidas.sort((a, b) => b.score - a.score);
+    for (const { c, score } of parecidas.slice(0, 2)) {
+      opciones.push({ id: "obra:" + c.id, fuente: "obra", titulo: "Tu tarjeta " + c.clave, detalle: String(c.descripcion || "").slice(0, 140), score,
+        lineas: JSON.parse(JSON.stringify(c.comps)) });
+    }
+  }
+  /* 2. plantillas */
+  const tq = new Set(refTokens(refNucleo(descripcion)));
+  const p = sugParametros(descripcion);
+  const cands = [];
+  for (const pl of SUG_PLANTILLAS) {
+    if ((pl.no || []).some(w => tq.has(w))) continue;
+    const alt = pl.kw.find(a => a.every(w => tq.has(w)));
+    if (!alt) continue;
+    const k = u ? sugFactor(u, pl.u) : 1;
+    if (k === null) continue;
+    cands.push({ pl, k, peso: alt.length + (refUnidad(pl.u) === u ? 0.5 : 0) });
+  }
+  cands.sort((a, b) => b.peso - a.peso);
+  for (const { pl, k, peso } of cands.slice(0, 2)) {
+    const params = [p.fc ? "f'c=" + p.fc : null, p.espesor ? p.espesor + " cm" : null].filter(Boolean).join(", ");
+    opciones.push({ id: "plantilla:" + pl.id, fuente: "plantilla", titulo: "Plantilla: " + pl.titulo + (params ? " (" + params + ")" : ""),
+      detalle: "Rendimientos típicos de referencia por " + pl.u + (k !== 1 ? ", convertidos a " + unidad : "") + ". Ajústalos a tu obra.",
+      score: Math.min(0.95, 0.5 + peso / 10), lineas: sugLineas(S, pl.arma(p), k) });
+  }
+  return opciones.slice(0, max);
+}
+/* ---------- Claude (opcional, con la clave del usuario) ----------
+   La respuesta llega como JSON con este esquema (salida estructurada) y se liga al catálogo por clave. */
+const SUG_IA_ESQUEMA = {
+  type: "object", additionalProperties: false, required: ["lineas", "notas"],
+  properties: {
+    notas: { type: "string" },
+    lineas: { type: "array", items: { type: "object", additionalProperties: false,
+      required: ["seccion", "clave", "descripcion", "unidad", "cantidad", "rendimiento"],
+      properties: {
+        seccion: { type: "string", enum: ["MAT", "MO", "EQ"] },
+        clave: { type: "string" }, descripcion: { type: "string" }, unidad: { type: "string" },
+        cantidad: { type: "number" }, rendimiento: { type: "number" } } } },
+  },
+};
+const SUG_IA_SISTEMA = `Eres ingeniero de costos en México y armas tarjetas de análisis de precios unitarios para obra pública (Reglamento de la Ley de Obras Públicas y Servicios Relacionados con las Mismas).
+Te dan un concepto, su unidad y el catálogo de insumos y auxiliares del usuario. Propón los componentes de la tarjeta por UNA unidad del concepto.
+Reglas:
+- Usa un renglón del catálogo siempre que sea el mismo insumo, cuadrilla o auxiliar: escribe su clave exacta y su unidad del catálogo.
+- Si falta algo indispensable en el catálogo, deja la clave vacía y escribe una descripción técnica corta y su unidad (t, kg, m3, m2, m, pza, lt, jor, hr…).
+- Materiales y auxiliares (mezclas, concretos): llena "cantidad" por unidad del concepto, con desperdicio incluido; "rendimiento" en 0.
+- Mano de obra, cuadrillas y equipo: llena "rendimiento" en unidades del concepto por jornada (jor) u hora (hr) del insumo; "cantidad" en 0.
+- Una cuadrilla del catálogo va en un solo renglón; si no hay cuadrilla, pon a cada oficio con su propio rendimiento (rendimiento de la cuadrilla entre el número de personas de ese oficio).
+- No incluyas herramienta menor ni equipo de seguridad: la app ya los cobra como porcentaje de la mano de obra.
+- Usa rendimientos y consumos típicos de la práctica mexicana; si el usuario tiene tarjetas parecidas, respeta su criterio.
+- En "notas" escribe en una o dos frases los supuestos que el usuario debe revisar (espesores, tipo de material, acarreos).`;
+
+/* Texto que se manda a Claude: concepto, tarjetas parecidas del usuario y su catálogo (hasta 800 renglones). */
+function sugPromptIA(S, descripcion, unidad) {
+  const ins = Object.values(S.insumos || {}).sort((a, b) => String(a.clave).localeCompare(String(b.clave), "es", { numeric: true }));
+  const aux = Object.values(S.auxiliares || {}).sort((a, b) => String(a.clave).localeCompare(String(b.clave), "es", { numeric: true }));
+  const fila = (x, t) => `${x.clave} | ${t} | ${x.unidad || ""} | ${String(x.descripcion || "").replace(/\s+/g, " ").slice(0, 120)}`;
+  const cat = [...aux.map(x => fila(x, x.tipo === "CUADRILLA" ? "CUADRILLA" : "AUXILIAR")), ...ins.map(x => fila(x, x.tipo))].slice(0, 800);
+  const ejemplos = sugiereTarjeta(S, descripcion, unidad).filter(o => o.fuente === "obra").map(o => {
+    const c = S.conceptos[o.id.slice(5)];
+    const lin = (c.comps || []).filter(x => x.tipo !== "p").map(x => {
+      const it = x.tipo === "i" ? S.insumos[x.ref] : S.auxiliares[x.ref];
+      return it ? `  ${it.clave} ${Number(x.rendimiento) > 0 ? "rendimiento " + x.rendimiento : "cantidad " + x.cantidad}` : null;
+    }).filter(Boolean);
+    return `${c.clave} (${c.unidad}): ${String(c.descripcion).slice(0, 160)}\n${lin.join("\n")}`;
+  });
+  const user = `Concepto: ${descripcion}\nUnidad: ${unidad}\n\n` +
+    (ejemplos.length ? `Tarjetas parecidas del usuario:\n${ejemplos.join("\n\n")}\n\n` : "") +
+    `Catálogo (clave | tipo | unidad | descripción):\n${cat.join("\n") || "(vacío)"}`;
+  return { system: SUG_IA_SISTEMA, user };
+}
+
+/* Respuesta de Claude → opción de tarjeta. Lo que no está en el catálogo queda como insumo nuevo. */
+function sugDeRespuestaIA(S, r) {
+  const porClave = new Map();
+  for (const x of Object.values(S.auxiliares || {})) porClave.set(String(x.clave).trim().toLowerCase(), { tipo: "a", x });
+  for (const x of Object.values(S.insumos || {})) porClave.set(String(x.clave).trim().toLowerCase(), { tipo: "i", x });
+  const lineas = [];
+  for (const l of (r && r.lineas) || []) {
+    const q = Number(l.cantidad) > 0 ? Number(l.cantidad) : 0, rend = Number(l.rendimiento) > 0 ? Number(l.rendimiento) : 0;
+    if (!q && !rend) continue;
+    const m = porClave.get(String(l.clave || "").trim().toLowerCase());
+    const seccion = ["MAT", "MO", "EQ"].includes(l.seccion) ? l.seccion : "MAT";
+    const porRend = m ? (m.tipo === "i" ? m.x.tipo !== "MAT" : m.x.tipo === "CUADRILLA") : seccion !== "MAT";
+    const out = { seccion, tipo: m ? m.tipo : "i", texto: l.descripcion || "", cantidad: null, rendimiento: null };
+    if (m) out.ref = m.x.id;
+    else out.nuevo = { descripcion: String(l.descripcion || "Insumo sugerido").slice(0, 200), unidad: String(l.unidad || "pza").slice(0, 12), tipo: seccion };
+    if (porRend) out.rendimiento = rend || +(1 / q).toPrecision(6);
+    else out.cantidad = q || +(1 / rend).toPrecision(6);
+    lineas.push(out);
+  }
+  return { id: "ia", fuente: "ia", titulo: "Claude (IA)", detalle: String((r && r.notas) || "").slice(0, 400), score: 0.9, lineas };
+}
+if (typeof module !== "undefined") module.exports = { sugiereTarjeta, sugLineas, sugFactor, sugParametros, SUG_PLANTILLAS, sugPromptIA, sugDeRespuestaIA, SUG_IA_ESQUEMA };
 </script>
 
 <script id="tabulador" type="text/plain">
@@ -3121,13 +3579,16 @@ function calculaEstimacionDe(S, est, M) {
   const o = Object.assign({}, OBRA_DEFAULT, S.obra);
   const ests = Object.values(S.estimaciones || {}).sort((a, b) => a.numero - b.numero);
   const previas = ests.filter(e => e.numero < est.numero);
-  const cons = Object.values(S.conceptos || {}).sort(ordenConcepto);
+  /* un extraordinario entra a las estimaciones solo cuando está autorizado */
+  const sinAutorizar = c => !!(c?.extra && !c.extra.autorizado);
+  const cons = Object.values(S.conceptos || {}).filter(c => !sinAutorizar(c)).sort(ordenConcepto);
   const pus = new Map();
   for (const con of cons) { let pu = 0; try { pu = M.tarjeta(con).pu; } catch {} pus.set(con.id, pu); }
   const importeDe = (q, pu) => M.importe({ cantidadObra: q }, pu);
   const importeEst = e => {
     let t = 0;
     for (const [id, q] of Object.entries(e.cantidades || {})) {
+      if (sinAutorizar(S.conceptos?.[id])) continue;
       if (!pus.has(id) && !(e.pus && id in e.pus)) continue;
       t += importeDe(Number(q) || 0, puDeEstimacion(e, id, pus.get(id) || 0));
     }
@@ -3216,6 +3677,8 @@ function revisaObra(S, crearMotor, opc = {}) {
     for (const c of cons) revisa(c, aCon(c));
     for (const a of Object.values(S.auxiliares || {})) revisa(a, { tab: "auxiliares" });
   }
+  agrega("borrador-ia", "error", "Tarjetas en borrador IA sin revisar", "Las sugirió la app a partir de plantillas o de tus tarjetas parecidas. Revisa insumos, rendimientos y precios y márcalas como revisadas.",
+    cons.filter(c => c.borradorIA).map(c => ({ texto: nombre(c), ir: aCon(c) })));
   agrega("pct-doble", "error", "Herramienta menor o seguridad cobradas dos veces", "Ya se cobran en Parámetros sobre la mano de obra de todas las tarjetas. Quita el renglón de la tarjeta o pon 0 % en Parámetros.", dobles);
   agrega("insumo-cero", "error", "Insumos en $0 que sí se usan", "Cualquier tarjeta que los lleve sale más barata de lo real.",
     [...usadas].map(id => S.insumos?.[id]).filter(i => i && !(Number(i.precio) > 0)).map(i => ({ texto: i.clave + " · " + i.descripcion, ir: { tab: "insumos", ins: i.id } })));
@@ -3229,6 +3692,8 @@ function revisaObra(S, crearMotor, opc = {}) {
   agrega("rebasa", "error", "Estimado por encima de lo contratado", "Registra una aditiva en Cambios al contrato o corrige la cantidad estimada.",
     cons.filter(c => (acum[c.id] || 0) > (Number(c.cantidadObra) || 0) + 1e-6).map(c => ({ texto: `${nombre(c)}: estimado ${+(acum[c.id]).toFixed(4)} de ${+(Number(c.cantidadObra) || 0).toFixed(4)} ${c.unidad || ""}`, ir: { tab: "cambios" } })));
 
+  agrega("estimado-sin-autorizar", "error", "Extraordinarios estimados antes de autorizarse", "No se pagan hasta autorizarlos: autorízalos en Cambios al contrato o quita su cantidad de la estimación.",
+    cons.filter(c => c.extra && !c.extra.autorizado && (acum[c.id] || 0) > 0).map(c => ({ texto: `${nombre(c)}: ${+(acum[c.id]).toFixed(4)} ${c.unidad || ""} estimados`, ir: { tab: "cambios" } })));
   agrega("sin-cantidad", "aviso", "Conceptos sin cantidad de obra", "No suman al presupuesto hasta que tengan cantidad.",
     cons.filter(c => !c.extra && !(Number(c.cantidadObra) > 0)).map(c => ({ texto: nombre(c), ir: { tab: "presupuesto" } })));
   /* rendimientos raros: la misma pieza en conceptos de la misma unidad, muy lejos de la mediana */
@@ -3845,7 +4310,7 @@ function estaVacio() { return !Object.keys(S.insumos).length && !Object.keys(S.c
    ===================================================================== */
 const TABS = [
   ["obras", "Obras"], ["inicio", "Inicio"], ["presupuesto", "Presupuesto"], ["revision", "Revisión"], ["tarjetas", "Tarjetas"], ["auxiliares", "Auxiliares"],
-  ["insumos", "Insumos"], ["manoobra", "Mano de obra"], ["referencia", "Precios CDMX"], ["factores", "Factores"], ["cambios", "Cambios al contrato"], ["estimaciones", "Estimaciones"], ["soporte", "Soporte de estimación"], ["inventario", "Inventario"], ["cotizaciones", "Cotizaciones"], ["plantillas", "Traer conceptos"], ["explosion", "Explosión de insumos"], ["parametros", "Parámetros"], ["datos", "Datos"],
+  ["insumos", "Insumos"], ["manoobra", "Mano de obra"], ["referencia", "Precios CDMX"], ["factores", "Factores"], ["cambios", "Cambios al contrato"], ["estimaciones", "Estimaciones"], ["soporte", "Soporte de estimación"], ["cotizaciones", "Cotizaciones"], ["plantillas", "Traer conceptos"], ["explosion", "Explosión de insumos"], ["parametros", "Parámetros"], ["datos", "Datos"],
 ];
 function ir(tab) { if (location.hash !== "#" + tab) location.hash = tab; else { UI.tab = tab; pinta(); } }
 const RUTAS_EXTRA = ["importar"];
@@ -4027,7 +4492,7 @@ function vPresupuesto() {
       h("button", { class: "btn primario", onclick: () => nuevoConcepto(), text: "+ Nuevo concepto" })),
     descripcionObra(S.obra.descripcion || "Escribe la cantidad de obra de cada concepto. Los precios unitarios vienen de sus tarjetas."),
     h("div", { class: "cifras" },
-      h("div", { class: "cifra fuerte" }, h("label", { text: "Total antes de IVA" }), h("div", { text: $$(total) })),
+      h("div", { class: "cifra fuerte" }, h("label", { text: "Total antes de IVA" + ([...calc.values()].some(t => t.error) ? " (incompleto: hay conceptos que no se pueden calcular)" : "") }), h("div", { text: $$(total) })),
       h("div", { class: "cifra" }, h("label", { text: "Costo directo" }), h("div", { text: $$(directo) })),
       h("div", { class: "cifra" }, h("label", { text: "Conceptos" }), h("div", { text: cons.length })),
       h("div", { class: "cifra" }, h("label", { text: "Insumos en catálogo" }), h("div", { text: Object.keys(S.insumos).length }))),
@@ -4088,11 +4553,11 @@ function celdasCantidad(c, guardar) {
         onchange: e => { const v = num(e.target.value); if (v === null || Number.isNaN(v) || v < 0) { toast("Escribe un porcentaje válido", true); return; } c.cantidad = v / 100; guardar(); } }))];
   }
   const rend = h("input", { class: "dato", inputmode: "decimal", value: c.rendimiento ?? "", placeholder: "—", "aria-label": "Rendimiento",
-    onchange: e => { const v = num(e.target.value); if (Number.isNaN(v) || (v !== null && v <= 0)) { toast("El rendimiento debe ser mayor que cero", true); e.target.value = c.rendimiento ?? ""; return; } c.rendimiento = v; if (v) c.cantidad = null; guardar(); } });
+    onchange: e => { const v = num(e.target.value); if (Number.isNaN(v) || (v !== null && v <= 0)) { toast("El rendimiento debe ser mayor que cero", true); e.target.value = c.rendimiento ?? ""; return; } c.rendimiento = v; if (v) c.cantidad = null; delete c.ia; guardar(); } });
   const cant = c.rendimiento > 0
     ? h("span", { class: "num", title: "1 / rendimiento", text: fmtCant.format(1 / c.rendimiento) })
     : h("input", { class: "dato", inputmode: "decimal", value: c.cantidad ?? "", "aria-label": "Cantidad",
-      onchange: e => { const v = num(e.target.value); if (Number.isNaN(v) || v === null || v < 0) { toast("Escribe una cantidad válida", true); e.target.value = c.cantidad ?? ""; return; } c.cantidad = v; guardar(); } });
+      onchange: e => { const v = num(e.target.value); if (Number.isNaN(v) || v === null || v < 0) { toast("Escribe una cantidad válida", true); e.target.value = c.cantidad ?? ""; return; } c.cantidad = v; delete c.ia; guardar(); } });
   return [h("td", { class: "n rend" }, rend), h("td", { class: "n cant" }, cant)];
 }
 function celdaClave(l, alAux) {
@@ -4141,7 +4606,7 @@ function vTarjetas() {
     $("#lista-con").replaceChildren(...(vs.length ? vs.map(c => {
       let pu = 0; try { pu = M.tarjeta(c).pu; } catch {}
       return h("button", { "aria-current": c.id === UI.selCon ? "true" : null, onclick: () => { UI.selCon = c.id; UI.tarjetaAbierta = true; pinta(); window.scrollTo(0, 0); } },
-        h("div", { class: "k" }, h("span", { text: c.clave }), h("span", { class: "num", text: $$(pu) })),
+        h("div", { class: "k" }, h("span", null, c.clave, c.borradorIA ? [" ", h("span", { class: "chip ia", text: "Borrador IA" })] : null), h("span", { class: "num", text: $$(pu) })),
         c.partida ? h("div", { class: "p", text: "Partida " + c.partida }) : null,
         h("div", { class: "d", text: c.descripcion }));
     }) : [h("p", { class: "muted", style: "padding:12px", text: "Sin resultados." })]));
@@ -4156,10 +4621,11 @@ function vTarjetas() {
   }
   return h("div", null,
     encabezado("Tarjetas de precio unitario", "Cada concepto con sus materiales, auxiliares, mano de obra y equipo. Las celdas sombreadas se editan.",
+      h("button", { class: "btn sugerir", onclick: ventanaSugerir, text: "Sugerir tarjeta" }),
       h("button", { class: "btn", onclick: tarjetaRapida, text: "Tarjeta rápida" }),
       h("button", { class: "btn primario", onclick: () => nuevoConcepto(), text: "+ Nuevo concepto" })),
     h("div", { class: "dos" }, lista, con && esMovil() ? null : con ? editorTarjeta(con, M) : h("div", { class: "vacio" }, h("h2", { text: "Sin conceptos" }), h("p", { text: "Crea tu primer concepto de obra y agrégale componentes del catálogo." }),
-      h("button", { class: "btn primario", onclick: () => nuevoConcepto(), text: "+ Nuevo concepto" }))));
+      h("div", { class: "acciones" }, h("button", { class: "btn primario", onclick: () => nuevoConcepto(), text: "+ Nuevo concepto" }), h("button", { class: "btn sugerir", onclick: ventanaSugerir, text: "Sugerir tarjeta" })))));
 }
 function tablaRenglones(secciones, guardar, quitar) {
   const filas = [];
@@ -4167,7 +4633,7 @@ function tablaRenglones(secciones, guardar, quitar) {
     filas.push(h("tr", { class: "seccion" }, h("td", { colspan: 8, text: s.nombre })));
     for (const l of s.lineas) {
       l.guardar = guardar;
-      filas.push(h("tr", null,
+      filas.push(h("tr", { class: l.c.ia ? "ia" : null, title: l.c.ia ? "Sugerido en el borrador: revísalo" : null },
         celdaClave(l, ref => { UI.selAux = ref; UI.auxAbierto = true; ir("auxiliares"); }),
         celdaDesc(l),
         h("td", { class: "mono", text: l.it.unidad }),
@@ -4220,6 +4686,7 @@ function editorTarjeta(con, M) {
           h("div", { class: "fila-form" }, campo("con-clave", "Clave", "clave"), campo("con-partida", "Partida", "partida"), campo("con-unidad", "Unidad", "unidad"), campo("con-cant", "Cantidad de obra", "cantidadObra", { inputmode: "decimal" })),
           campo("con-desc", "Descripción del concepto", "descripcion", { tag: "textarea" }))),
         h("div", { class: "pu-caja" }, h("label", { text: "Precio unitario" }), h("div", { text: t ? $$(t.pu) : "—" }), h("small", { text: "por " + (con.unidad || "unidad") + ", antes de IVA" }))),
+      con.borradorIA ? avisoBorrador(con) : null,
       error ? h("div", { class: "aviso", text: error }) : null,
       h("div", { class: "tabla-caja" }, h("table", { class: "t-comp" },
         h("thead", null, h("tr", null, h("th", { text: "Clave" }), h("th", { text: "Descripción" }), h("th", { text: "Unidad" }), h("th", { class: "n", text: "Rend." }), h("th", { class: "n", text: "Cantidad" }), h("th", { class: "n", text: "Costo unit." }), h("th", { class: "n", text: "Importe" }), h("th"))),
@@ -5279,7 +5746,10 @@ async function procesaArchivos(lista) {
           return;
         }
         const hojas = wb.SheetNames.map(n => [n, X.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: null })]);
-        lecturas.push(...IMP.elegirHojas(hojas).map(L => (L.origen = f.name + " · " + L.origen.replace(/^Excel · /, "hoja "), L)));
+        // tarjetas; si el libro no trae ninguna, se prueba como presupuesto (catálogo con cantidades y P.U.)
+        let elegidas = IMP.elegirHojas(hojas);
+        if (!elegidas.some(L => L.analisis.some(x => x.renglones.length))) { const P = IMP.presupuestoDeHojas(hojas); if (P) elegidas = [P]; }
+        lecturas.push(...elegidas.map(L => (L.origen = f.name + " · " + L.origen.replace(/^Excel · /, "hoja "), L)));
       } else {
         throw new Error(f.name + ": usa archivos .xlsx, .xls, .xlsm, .pdf o .json");
       }
@@ -5319,7 +5789,7 @@ function vImportar() {
         h("div", null, h("b", { text: "Neodata en Excel" }), h("span", { text: "Tarjetas de análisis de precios unitarios (anexo E-3A-1) y análisis auxiliares o básicos (E-3A-2). Trae cuadrillas con su desglose y los % de mano de obra." })),
         h("div", null, h("b", { text: "Neodata en PDF" }), h("span", { text: "El PDF de “Análisis de precios unitarios” (Art. 45 RLOPySRM). Se lee el texto, no sirve un PDF escaneado." })),
         h("div", null, h("b", { text: "Tarjetas en PDF de tu Excel" }), h("span", { text: "Tarjetas con Código, Concepto, Unidad, P. Unitario, Op., Cantidad e Importe impresas desde Excel. Se recalcula cada una y se compara con su precio." })),
-        h("div", null, h("b", { text: "Presupuesto en PDF" }), h("span", { text: "Catálogo con Código, Concepto, Unidad, Cantidad, P. Unitario e Importe (Neodata, Opus o impreso desde Excel). Cada concepto entra con su precio sin desglose y el total se compara con el del documento." })),
+        h("div", null, h("b", { text: "Presupuesto en Excel o PDF" }), h("span", { text: "Catálogo con Código, Concepto, Unidad, Cantidad, P. Unitario e Importe (Neodata, Opus o tu propio Excel), con sus partidas. Cada concepto entra con su precio sin desglose y el total se compara con el del documento." })),
         h("div", null, h("b", { text: "Excel propio de tarjetas" }), h("span", { text: "Tarjetas una tras otra con Código, Concepto, Unidad, P. Unitario, Op., Cantidad e Importe, como una hoja TPU." })),
         h("div", null, h("b", { text: "Respaldo o plantilla" }), h("span", { text: "Un .json exportado de APU Abierto o la plantilla de Excel del generador en Python." }))),
       h("p", { class: "nota", text: "Los archivos se leen en tu navegador. Solo se guarda la obra que tú confirmes." }))));
@@ -5338,7 +5808,7 @@ function vistaPrevia(I) {
   };
   if (res.presupuesto && Object.keys(d.conceptos).length) return vistaPreviaPresupuesto(I, crear);
   if (!Object.keys(d.conceptos).length) return h("div", { class: "vacio" }, h("h2", { text: "No encontré tarjetas en estos archivos" }),
-    h("p", { text: "Revisa que sean tarjetas de análisis de precios unitarios de Neodata (Excel o PDF con texto), un presupuesto en PDF con columnas Código, Concepto, Unidad, Cantidad, P. Unitario e Importe, o un Excel con el mismo formato. Si el PDF salió de tu propio Excel, importa ese Excel: trae más información que el PDF." }),
+    h("p", { text: "Revisa que sean tarjetas de análisis de precios unitarios de Neodata (Excel o PDF con texto), un presupuesto en Excel o PDF con columnas Código, Concepto, Unidad, Cantidad, P. Unitario e Importe, o un Excel con el mismo formato. Si el PDF salió de tu propio Excel, importa ese Excel: trae más información que el PDF." }),
     res.avisos[0] ? h("p", { class: "nota", text: res.avisos[0] }) : null,
     h("button", { class: "btn primario", onclick: () => { UI.imp = { estado: "inicio" }; pinta(); }, text: "Elegir otros archivos" }));
   return h("div", { style: "display:grid;gap:16px" },
@@ -5585,7 +6055,7 @@ function importeEstimaciones(M) {
     let imp = 0;
     for (const [id, q] of Object.entries(e.cantidades || {})) {
       const con = S.conceptos[id];
-      if (!con) continue;
+      if (!con || (con.extra && !con.extra.autorizado)) continue;
       let pu = 0; try { pu = M.tarjeta(con).pu; } catch {}
       imp += M.importe({ cantidadObra: Number(q) || 0 }, puDeEstimacion(e, id, pu));
     }
@@ -5789,7 +6259,9 @@ function editorEstimacion(est, ctx) {
           h("button", { class: "btn primario", onclick: () => estimacionPDF(est), text: "PDF" }),
           h("button", { class: "btn", onclick: conXLSX(X => guardaArchivo(`estimacion_${est.numero}_${nombreBase()}.xlsx`, xlsxBlob(X, exportaEstimacion(X, est, calculaEstimacion(est))))), text: "Excel" }),
           h("button", { class: "btn peligro", onclick: async () => {
-            if (!(await confirmar("¿Eliminar la estimación " + est.numero + "?", "Se borran sus cantidades. El avance acumulado se recalcula sin ella.", "Eliminar"))) return;
+            const fotos = Object.values(S.fotos || {}).filter(f => f.estId === est.id);
+            if (!(await confirmar("¿Eliminar la estimación " + est.numero + "?", "Se borran sus cantidades" + (fotos.length ? ` y sus ${fotos.length === 1 ? "foto" : fotos.length + " fotos"}` : "") + ". El avance acumulado se recalcula sin ella.", "Eliminar"))) return;
+            for (const f of fotos) { delete S.fotos[f.id]; Store.quita("fotos", f.id); }
             delete S.estimaciones[est.id]; Store.quita("estimaciones", est.id); UI.selEst = null; toast("Estimación eliminada"); pinta();
           }, text: "Eliminar" }))),
       h("div", { class: "est-grid" },
@@ -5862,6 +6334,8 @@ function medidasImagen(src) {
   return new Promise(res => { const im = new Image(); im.onload = () => res({ w: im.naturalWidth || 1, h: im.naturalHeight || 1 }); im.onerror = () => res(null); im.src = src; });
 }
 async function armaPlantillaEstimacion(ExcelJS, D, modo, est) {
+  /* el importe de cada renglón se redondea a centavos solo si la obra usa redondeo por renglón, igual que en la app */
+  const redondeaXL = x => (S.obra?.redondeo === "renglon" ? `ROUND(${x},2)` : x);
   /* Mismo formato que el PDF de estimación (PDFT.estimacionPDF): membrete beige, tabla, carátula y firmas. */
   const wb = new ExcelJS.Workbook();
   wb.creator = "APU Abierto"; wb.created = new Date();
@@ -5932,7 +6406,7 @@ async function armaPlantillaEstimacion(ExcelJS, D, modo, est) {
     pon("H" + r, { formula: `IF(AND(F${r}="",G${r}=""),"",N(F${r})+N(G${r}))` }, { borde: rejilla, font: { size: 7 }, fmt: CANT, align: der });
     pon("I" + r, { formula: `IF(AND(N(D${r})>0,H${r}<>""),H${r}/D${r},IF(H${r}="","","—"))` }, { borde: rejilla, font: { size: 7 }, fmt: PCT, align: der });
     pon("J" + r, { formula: `IF(N(D${r})>0,D${r}-N(H${r}),"")` }, { borde: rejilla, font: { size: 7 }, fmt: CANT, align: der });
-    pon("K" + r, { formula: `IF(G${r}="","",ROUND(N(G${r})*N(E${r}),2))` }, { borde: rejilla, font: { size: 7, bold: true }, fmt: MON, align: der });
+    pon("K" + r, { formula: `IF(G${r}="","",${redondeaXL(`N(G${r})*N(E${r})`)})` }, { borde: rejilla, font: { size: 7, bold: true }, fmt: MON, align: der });
     if (f) ws.getRow(r).height = Math.max(1, Math.ceil(String(f.con.descripcion || "").length / 80)) * 10 + 4;
     filas.push(r); r++;
   };
@@ -5985,8 +6459,8 @@ async function armaPlantillaEstimacion(ExcelJS, D, modo, est) {
   const filaLetra = F.neto + 1;
   une(`F${filaLetra}:K${filaLetra}`, modo === "actual" ? `(*${PDFT.letras(calc.resumen.neto)}*)` : "(*                                                  *)", { font: { bold: true, size: 7.5 }, align: { horizontal: "right" } });
   const avance = [
-    ["Monto contratado", `SUMPRODUCT(ROUND(${rango("D")}*${rango("E")},2))`, MON],
-    ["Estimado anterior", `SUMPRODUCT(ROUND(${rango("F")}*${rango("E")},2))`, MON],
+    ["Monto contratado", `SUMPRODUCT(${redondeaXL(`${rango("D")}*${rango("E")}`)})`, MON],
+    ["Estimado anterior", `SUMPRODUCT(${redondeaXL(`${rango("F")}*${rango("E")}`)})`, MON],
     ["Esta estimación", `K${F.imp}`, MON],
     ["Estimado acumulado", `A${r0 + 1}+A${r0 + 2}`, MON],
     ["Avance financiero", `IF(A${r0}>0,A${r0 + 3}/A${r0},0)`, PCT],
@@ -6618,7 +7092,7 @@ function icono(nombre) {
   return sp;
 }
 const BARRA = [["inicio", "Inicio"], ["presupuesto", "Presupuesto"], ["tarjetas", "Tarjetas"], ["estimaciones", "Estimaciones"]];
-const SECCIONES_MAS = [["obras", "Obras"], ["revision", "Revisión"], ["cambios", "Cambios al contrato"], ["soporte", "Soporte de estimación"], ["inventario", "Inventario"], ["cotizaciones", "Cotizaciones"], ["plantillas", "Traer conceptos"], ["referencia", "Precios CDMX"], ["factores", "Factores"], ["auxiliares", "Auxiliares"], ["insumos", "Insumos"], ["manoobra", "Mano de obra"], ["explosion", "Explosión de insumos"], ["parametros", "Parámetros"], ["datos", "Datos y respaldo"], ["importar", "Importar"]];
+const SECCIONES_MAS = [["obras", "Obras"], ["revision", "Revisión"], ["cambios", "Cambios al contrato"], ["soporte", "Soporte de estimación"], ["cotizaciones", "Cotizaciones"], ["plantillas", "Traer conceptos"], ["referencia", "Precios CDMX"], ["factores", "Factores"], ["auxiliares", "Auxiliares"], ["insumos", "Insumos"], ["manoobra", "Mano de obra"], ["explosion", "Explosión de insumos"], ["parametros", "Parámetros"], ["datos", "Datos y respaldo"], ["importar", "Importar"]];
 /* Encabezado de un detalle en el teléfono: volver a la lista y pasar al anterior o al siguiente sin regresar. */
 function navDetalle(items, idActual, etiqueta, alVolver, alElegir) {
   const i = items.findIndex(x => x.id === idActual);
@@ -6704,16 +7178,16 @@ function etiquetasTablas(raiz) {
    ===================================================================== */
 function resumenObra() {
   const M = crearMotor(S);
-  let total = 0, ejecutado = 0, sinCantidad = 0;
+  let total = 0, ejecutado = 0, sinCantidad = 0, sinCalcular = 0;
   const ests = Object.values(S.estimaciones || {});
   for (const con of Object.values(S.conceptos)) {
-    let pu = 0; try { pu = M.tarjeta(con).pu; } catch {}
+    let pu = 0; try { pu = M.tarjeta(con).pu; } catch { sinCalcular++; }
     const q = Number(con.cantidadObra) || 0;
     if (!q) sinCantidad++;
     total += M.importe(con, pu);
     ejecutado += ests.reduce((a, e) => a + (Number(e.cantidades?.[con.id]) || 0) * puDeEstimacion(e, con.id, pu), 0);
   }
-  return { total, ejecutado, avance: total > 0 ? ejecutado / total : 0, sinCantidad, ests };
+  return { total, ejecutado, avance: total > 0 ? ejecutado / total : 0, sinCantidad, sinCalcular, ests };
 }
 function vInicio() {
   if (Ref.estado === "inicio") refCarga();
@@ -6735,6 +7209,7 @@ function vInicio() {
       h("small", { text: o.municipio || "Obra abierta" }),
       h("h1", { text: o.nombre || "Obra sin nombre" }),
       h("div", { class: "hero-total" }, h("span", { text: "Total antes de IVA" }), h("b", { class: "num", "data-cuenta": R.total, "data-fmt": "moneda", text: $$(R.total) })),
+      R.sinCalcular ? h("a", { class: "hero-incompleto", href: "#revision", text: `Incompleto: ${R.sinCalcular === 1 ? "1 concepto no se puede calcular y no suma" : R.sinCalcular + " conceptos no se pueden calcular y no suman"}. Ver Revisión.` }) : null,
       h("div", { class: "hero-avance" },
         h("div", { class: "pista" }, h("i", { style: `--p:${Math.min(100, R.avance * 100).toFixed(1)}%` })),
         h("span", { text: (R.avance * 100).toFixed(1) + " % estimado" + (o.fecha ? " · análisis del " + fechaCorta(o.fecha) : "") }))),
@@ -6746,7 +7221,7 @@ function vInicio() {
     h("div", { class: "accesos" },
       tile("presupuesto", "Presupuesto"), tile("tarjetas", "Tarjetas"), tile("estimaciones", "Estimaciones"),
       tile("cambios", "Cambios"), tile("soporte", "Soporte"),
-      tile("inventario", "Inventario"), tile("cotizaciones", "Cotizaciones"),
+      tile("cotizaciones", "Cotizaciones"),
       tile("plantillas", "Traer conceptos"), tile("referencia", "Precios CDMX"), tile("revision", "Revisión")),
     h("div", { class: "acciones", style: "justify-content:center" }, h("button", { class: "btn", disabled: nCon ? null : true, onclick: resumenPDF, text: "Resumen en PDF para compartir" })),
     h("h2", { class: "sec", text: "Por revisar" }),
@@ -6986,7 +7461,7 @@ function vCambios() {
       h("thead", null, h("tr", null, h("th", { text: "Fecha" }), h("th", { text: "Tipo" }), h("th", { text: "Concepto" }), h("th", { class: "n", text: "Cantidad" }), h("th", { class: "n", text: "Monto" }), h("th", { text: "Oficio" }), h("th", { text: "Motivo" }))),
       h("tbody", null, hist.map(x => h("tr", null, h("td", { text: fechaCorta(x.fecha) }), h("td", { text: x.tipo }), h("td", { class: "desc" }, h("span", { class: "mono", text: x.c.clave + " " }), x.c.descripcion),
         h("td", { class: "n num", text: fmtCant2.format(x.cantidad || 0) }), h("td", { class: "n num", text: (x.tipo === "deductiva" ? "− " : "") + $$(x.monto) }), h("td", { text: x.oficio || "—" }), h("td", { class: "desc", text: x.nota || "—" })))))) : h("p", { class: "muted", style: "padding:6px 18px 18px", text: "Todavía no hay cambios registrados." }));
-  return h("div", null, encabezado("Cambios al contrato", "Registra aditivas, deductivas y conceptos fuera de catálogo con su oficio y fecha. La cantidad vigente se usa en el presupuesto, las estimaciones y el inventario."),
+  return h("div", null, encabezado("Cambios al contrato", "Registra aditivas, deductivas y conceptos fuera de catálogo con su oficio y fecha. La cantidad vigente se usa en el presupuesto y las estimaciones."),
     cifras, aviso, panelContrato, panelExtras, panelHist);
 }
 function exportaCambios(XLSX, R, hist) {
@@ -7116,7 +7591,15 @@ async function agregaFotos(est, archivos, ctx) {
       S.fotos[id] = foto; Store.pon("fotos", foto); n++;
     } catch (e) { toast(e.message, true); }
   }
-  if (n) { toast(n + " foto(s) agregadas" + (conMarca ? " con marca de agua" : "")); pinta(); }
+  if (n) { toast(n + " foto(s) agregadas" + (conMarca ? " con marca de agua" : "")); pinta(); avisaEspacioLocal(); }
+}
+/* En el modo «este navegador» todo (fotos incluidas) vive en localStorage, que suele tener unos 5 MB para todas las obras. */
+function avisaEspacioLocal() {
+  if (Store.modo !== "local") return;
+  let usados = 0;
+  try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); usados += k.length + (localStorage.getItem(k) || "").length; } } catch { return; }
+  const mb = usados / 1048576;
+  if (mb > 3.5) setTimeout(() => toast(`El navegador ya usa ${mb.toFixed(1)} MB de unos 5 MB. Exporta un respaldo en Datos y quita fotos o obras que ya no uses.`, true), 400);
 }
 function vSoporte() {
   if (!Object.keys(S.conceptos).length) return sinObraConceptos("Soporte de estimación", "Los generadores y las fotos se anexan a cada estimación.");
@@ -7510,51 +7993,13 @@ async function resumenPDF() {
   toast("Generando el resumen…");
   try {
     const jsPDF = await cargaJsPDF();
-    const doc = new jsPDF({ unit: "pt", format: "letter", orientation: "portrait", compress: true });
-    const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), m = 48;
-    const t = x => String(x ?? "").replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/–|—/g, "-");
-    const money = x => $$(x).replace(/ /g, " ");
     const { M, pu } = puMapa();
     const R = resumenCambios(Object.values(S.conceptos), c => pu.get(c.id));
-    const ests = estimacionesOrdenadas();
     const imps = importeEstimaciones(M);
     const estimado = imps.reduce((a, x) => a + x.imp, 0);
-    const empresa = S.obra.empresa || Store.ajustes?.empresa || "";
-    // Encabezado (naranja de la marca)
-    doc.setFillColor(249, 115, 22); doc.rect(0, 0, W, 8, "F");
-    doc.setTextColor(0); doc.setFont("helvetica", "bold"); doc.setFontSize(9); doc.text(t(empresa).toUpperCase(), m, 34);
-    doc.setFontSize(18); doc.text(doc.splitTextToSize(t(S.obra.nombre || "Obra"), W - 2 * m).slice(0, 2), m, 58);
-    doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.setTextColor(90);
-    doc.text(t([S.obra.municipio, "Resumen al " + fechaCorta(hoy())].filter(Boolean).join(" · ")), m, 94);
-    // Cifras
-    const tarjetas = [["Monto vigente", money(R.vigente)], ["Estimado a la fecha", money(estimado)], ["Avance financiero", R.vigente ? (estimado / R.vigente * 100).toFixed(1) + " %" : "-"]];
-    const cw = (W - 2 * m - 2 * 10) / 3;
-    tarjetas.forEach(([a, b], i) => {
-      const x = m + i * (cw + 10);
-      doc.setFillColor(...(i === 0 ? [255, 237, 213] : [244, 244, 245])); doc.roundedRect(x, 110, cw, 52, 8, 8, "F");
-      doc.setTextColor(60); doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); doc.text(a.toUpperCase(), x + 8, 125);
-      doc.setTextColor(0); doc.setFont("helvetica", "bold"); doc.setFontSize(i < 2 ? 11.5 : 14); doc.text(b, x + 8, 148);
-    });
-    let y = 190;
-    doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.setTextColor(0); doc.text("Estimaciones", m, y); y += 6;
-    // Estimaciones y cambios
-    doc.autoTable({
-      startY: y, margin: { left: m, right: m }, theme: "plain",
-      head: [["Estimación", "Periodo", "Importe", "Acumulado"]],
-      body: imps.map(x => [x.e.numero, `${fechaCorta(x.e.inicio)} - ${fechaCorta(x.e.fin)}`, money(x.imp), money(x.acumulado)]),
-      styles: { fontSize: 8, cellPadding: 4, textColor: 0 }, headStyles: { fontStyle: "bold", fillColor: [244, 244, 245] }, columnStyles: { 2: { halign: "right" }, 3: { halign: "right" } },
-    });
-    y = (doc.lastAutoTable ? doc.lastAutoTable.finalY : y) + 20;
-    if (!ests.length) { doc.setFontSize(9); doc.setFont("helvetica", "normal"); doc.setTextColor(90); doc.text("Aún no hay estimaciones.", m, y - 6); y += 14; }
-    if (y > H - 130) { doc.addPage(); y = 60; }
-    doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.setTextColor(0); doc.text("Cambios al contrato", m, y); y += 6;
-    doc.autoTable({
-      startY: y, margin: { left: m, right: m }, theme: "plain", showHead: false,
-      body: [["Contrato original", money(R.original)], ["Aditivas", "+ " + money(R.aditivas)], ["Deductivas", "- " + money(R.deductivas)], ["Extraordinarios autorizados", "+ " + money(R.extras)], ["Monto vigente", money(R.vigente)]],
-      styles: { fontSize: 9, cellPadding: 3.5, textColor: 0 }, columnStyles: { 1: { halign: "right", fontStyle: "bold" } },
-    });
-    doc.setFont("helvetica", "normal"); doc.setFontSize(7); doc.setTextColor(120);
-    doc.text("Calculado con APU Abierto · Herramienta libre de ingeniería de costos. Importes antes de IVA.", m, H - 28);
+    // mismo formato que las estimaciones: membrete, franja de título, tablas con bordes y firmas
+    const doc = PDFT.resumenPDF(jsPDF, S, { fecha: hoy(), vigente: R.vigente, estimado, cambios: R,
+      estimaciones: imps.map(x => ({ numero: x.e.numero, inicio: x.e.inicio, fin: x.e.fin, imp: x.imp, acumulado: x.acumulado })) }, { ajustes: Store.ajustes, firmas: firmasObra() });
     await guardaArchivo("resumen_" + nombreBase() + "_" + hoy() + ".pdf", new Blob([doc.output("arraybuffer")], { type: "application/pdf" }));
   } catch (e) { console.error(e); toast("No se pudo generar el resumen: " + (e.message || e), true); }
 }
@@ -7577,11 +8022,180 @@ async function tarjetaRapida() {
 }
 
 /* =====================================================================
+   Sugerir tarjeta (Borrador IA): propone una tarjeta a partir de la descripción.
+   Lo propuesto se crea como borrador: borde punteado y error en Revisión hasta marcarlo como revisado.
+   ===================================================================== */
+const PREFIJO_NUEVO = { MAT: "MAT-", MO: "MO-", EQ: "EQ-" };
+/* Texto, clave y unidad de una línea sugerida para mostrarla antes de crearla. */
+function lineaSugerida(l) {
+  if (l.nuevo) return { clave: "nuevo", desc: l.nuevo.descripcion, unidad: l.nuevo.unidad, nuevo: true };
+  if (l.tipo === "p") return { clave: l.clave || "%MO", desc: l.descripcion || "Porcentaje de mano de obra", unidad: "%MO" };
+  const it = l.tipo === "i" ? S.insumos[l.ref] : S.auxiliares[l.ref];
+  return it ? { clave: it.clave, desc: it.descripcion, unidad: it.unidad, sinPrecio: l.tipo === "i" && !(Number(it.precio) > 0) } : { clave: "?", desc: "No encontrado", unidad: "" };
+}
+function tablaSugerida(op) {
+  return h("div", { class: "tabla-caja" }, h("table", { class: "t-sug" },
+    h("thead", null, h("tr", null, h("th", { text: "Clave" }), h("th", { text: "Insumo" }), h("th", { text: "Unidad" }), h("th", { class: "n", text: "Rend." }), h("th", { class: "n", text: "Cantidad" }))),
+    h("tbody", null, op.lineas.map(l => {
+      const d = lineaSugerida(l);
+      return h("tr", null, h("td", { class: "mono", text: d.clave }),
+        h("td", null, d.desc, d.nuevo ? h("span", { class: "sug-tag", text: "nuevo · sin precio" }) : d.sinPrecio ? h("span", { class: "sug-tag", text: "sin precio" }) : null),
+        h("td", { class: "mono", text: d.unidad }),
+        h("td", { class: "n num", text: l.rendimiento > 0 ? fmtCant.format(l.rendimiento) : "—" }),
+        h("td", { class: "n num", text: l.tipo === "p" ? pct(l.cantidad, 2) : fmtCant.format(l.rendimiento > 0 ? 1 / l.rendimiento : Number(l.cantidad) || 0) }));
+    }))));
+}
+/* Crea el concepto en borrador con los insumos nuevos que hagan falta (sin precio). */
+function creaBorrador(desc, unidad, op) {
+  const d = marcaDeshacer();
+  const creados = new Map();
+  let nuevos = 0;
+  const comps = op.lineas.map(l => {
+    const c = l.tipo === "p" ? { tipo: "p", clave: l.clave, descripcion: l.descripcion, unidad: "%MO", seccion: l.seccion || "EQ", cantidad: l.cantidad }
+      : { tipo: l.tipo, ref: l.ref, cantidad: l.rendimiento > 0 ? null : l.cantidad, rendimiento: l.rendimiento > 0 ? l.rendimiento : null };
+    if (l.nuevo) {
+      const k = norm(l.nuevo.descripcion + "|" + l.nuevo.unidad);
+      if (!creados.has(k)) {
+        const id = nuevoId("i");
+        const pre = PREFIJO_NUEVO[l.nuevo.tipo] || "INS-";
+        let clave = siguienteClave(pre, Object.values(S.insumos).filter(x => String(x.clave).startsWith(pre)));
+        while (claveExiste(clave)) clave += "-B";
+        const ins = { id, clave, descripcion: l.nuevo.descripcion, unidad: l.nuevo.unidad, tipo: l.nuevo.tipo, precio: 0, fuente: "Creado por un borrador IA: pon tu precio", actualizado: "" };
+        S.insumos[id] = ins; Store.pon("insumos", ins); creados.set(k, id); nuevos++;
+      }
+      c.ref = creados.get(k);
+    }
+    c.ia = true;
+    return c;
+  });
+  const id = nuevoId("c");
+  const con = { id, clave: siguienteClave("C-", Object.values(S.conceptos)), descripcion: desc, unidad, partida: "", cantidadObra: null, comps,
+    borradorIA: { fuente: op.fuente, titulo: op.titulo, fecha: hoy() } };
+  S.conceptos[id] = con; Store.pon("conceptos", con);
+  UI.selCon = id; UI.tarjetaAbierta = true;
+  ir("tarjetas");
+  toast(`Borrador ${con.clave} creado` + (nuevos ? ` con ${nuevos} insumo(s) nuevo(s) sin precio` : "") + ". Revísalo antes de usarlo.", false, d);
+}
+/* Claude con la clave del usuario: la clave vive solo en este navegador y la llamada va directo a Anthropic. */
+const IA_SDK = "https://cdn.jsdelivr.net/npm/@anthropic-ai/sdk@1.21.0/+esm";
+const IA_MODELO = "claude-opus-5-5";
+const claveIA = {
+  lee() { try { return localStorage.getItem("apu-claude-clave") || ""; } catch { return ""; } },
+  pon(v) { try { localStorage.setItem("apu-claude-clave", v); } catch {} },
+  quita() { try { localStorage.removeItem("apu-claude-clave"); } catch {} },
+};
+async function pideAClaude(desc, unidad) {
+  let Anthropic;
+  try { ({ default: Anthropic } = await import(IA_SDK)); } catch { throw new Error("No se pudo cargar la librería de Claude. Revisa tu conexión."); }
+  const client = new Anthropic({ apiKey: claveIA.lee(), dangerouslyAllowBrowser: true });
+  const p = sugPromptIA(S, desc, unidad);
+  let r;
+  try {
+    r = await client.beta.messages.create({
+      model: IA_MODELO, max_tokens: 16000,
+      betas: ["server-side-fallback-2026-07-01"], fallbacks: "default",
+      output_config: { effort: "medium", format: { type: "json_schema", schema: SUG_IA_ESQUEMA } },
+      system: p.system, messages: [{ role: "user", content: p.user }],
+    });
+  } catch (e) {
+    if (e instanceof Anthropic.AuthenticationError) throw new Error("La clave no es válida. Revísala en console.anthropic.com.");
+    if (e instanceof Anthropic.PermissionDeniedError) throw new Error("Tu clave no tiene permiso para este modelo.");
+    if (e instanceof Anthropic.RateLimitError) throw new Error("Demasiadas solicitudes o sin saldo en tu cuenta de Anthropic. Intenta en un momento.");
+    if (e instanceof Anthropic.APIConnectionError) throw new Error("Sin conexión con Anthropic.");
+    if (e instanceof Anthropic.APIError) throw new Error("Error de la API de Claude (" + e.status + "): " + e.message);
+    throw e;
+  }
+  if (r.stop_reason === "refusal") throw new Error("Claude no respondió esta solicitud. Prueba con otra descripción.");
+  if (r.stop_reason === "max_tokens") throw new Error("La respuesta de Claude quedó incompleta. Intenta de nuevo.");
+  const txt = r.content.find(b => b.type === "text")?.text;
+  let json; try { json = JSON.parse(txt); } catch { throw new Error("Claude respondió en un formato que no entendí. Intenta de nuevo."); }
+  const op = sugDeRespuestaIA(S, json);
+  if (!op.lineas.length) throw new Error("Claude no propuso componentes para este concepto.");
+  return op;
+}
+function ventanaSugerir() {
+  const cerrar = () => capa.remove();
+  const desc = h("textarea", { class: "campo", id: "sug-desc", rows: "3", placeholder: "Ej. Firme de concreto f'c=150 kg/cm² de 10 cm de espesor, acabado pulido" });
+  const unidad = h("input", { class: "campo", id: "sug-unidad", value: "m2", style: "max-width:120px" });
+  const res = h("div", { class: "sug-res", "aria-live": "polite" });
+  const iaCaja = h("div", { class: "sug-ia" });
+  let ultimo = null;
+  const lee = () => { const t = desc.value.trim(), u = unidad.value.trim(); if (!t) { toast("Describe el concepto", true); desc.focus(); return null; } return { t, u }; };
+  const tarjetaOp = (op, t, u) => h("section", { class: "sug-op" },
+    h("div", { class: "sug-cab" }, h("span", { class: "chip ia", text: "Borrador IA" }), h("b", { text: op.titulo }),
+      h("span", { class: "muted", text: op.fuente === "obra" ? Math.round(op.score * 100) + " % parecida" : "" })),
+    op.detalle ? h("p", { class: "nota", text: op.detalle }) : null,
+    tablaSugerida(op),
+    h("div", { class: "acciones", style: "justify-content:flex-end" },
+      h("button", { class: "btn primario", onclick: () => { cerrar(); creaBorrador(t, u, op); }, text: "Crear borrador con esta opción" })));
+  const busca = () => {
+    const q = lee(); if (!q) return;
+    ultimo = q;
+    const ops = sugiereTarjeta(S, q.t, q.u);
+    if (!ops.length) res.replaceChildren(h("p", { class: "muted", text: "No encontré tarjetas tuyas parecidas ni una plantilla para este concepto. " + (claveIA.lee() ? "Pídeselo a Claude con el botón de arriba" : "Prueba con otras palabras (por ejemplo «firme», «muro de block», «excavación»), usa Tarjeta rápida o conecta Claude arriba") + "." }));
+    else res.replaceChildren(...ops.map(op => tarjetaOp(op, q.t, q.u)));
+  };
+  const pintaIA = () => {
+    if (!claveIA.lee()) {
+      const campo = h("input", { class: "campo", id: "sug-clave", type: "password", autocomplete: "off", placeholder: "sk-ant-…" });
+      iaCaja.replaceChildren(h("details", null, h("summary", { text: "Pedir la tarjeta a Claude (opcional)" }),
+        h("p", { class: "nota", text: "Para conceptos que no están en tus tarjetas ni en las plantillas. Usa tu propia clave de la API de Anthropic (console.anthropic.com → API Keys): se guarda solo en este navegador y la llamada va directo a Anthropic. Se envían la descripción, tus tarjetas parecidas y tu catálogo de insumos. Cada sugerencia cuesta unos centavos de dólar en tu cuenta." }),
+        h("div", { class: "acciones" }, h("label", { for: "sug-clave", class: "oculto", text: "Clave de la API" }), campo,
+          h("button", { class: "btn", onclick: () => { const v = campo.value.trim(); if (!/^sk-ant-/.test(v)) { toast("La clave empieza con sk-ant-", true); return; } claveIA.pon(v); toast("Clave guardada en este navegador"); pintaIA(); }, text: "Guardar clave" }))));
+      return;
+    }
+    const btn = h("button", { class: "btn ia", onclick: async () => {
+      const q = lee(); if (!q) return;
+      btn.disabled = true; btn.textContent = "Claude está armando la tarjeta…";
+      try {
+        const op = await pideAClaude(q.t, q.u);
+        if (!ultimo || ultimo.t !== q.t || ultimo.u !== q.u) { ultimo = q; res.replaceChildren(); }
+        res.querySelector(".sug-op.de-ia")?.remove();
+        const el = tarjetaOp(op, q.t, q.u); el.classList.add("de-ia");
+        res.querySelector("p.muted")?.remove();
+        res.prepend(el);
+      } catch (e) { toast(e.message || String(e), true); }
+      btn.disabled = false; btn.textContent = "Pedir a Claude";
+    }, text: "Pedir a Claude" });
+    iaCaja.replaceChildren(h("div", { class: "acciones", style: "align-items:center" }, btn,
+      h("span", { class: "nota", text: "Con tu clave, desde este navegador. Unos centavos de dólar por sugerencia." }),
+      h("button", { class: "btn chico", onclick: () => { claveIA.quita(); toast("Clave borrada de este navegador"); pintaIA(); }, text: "Quitar clave" })));
+  };
+  desc.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); busca(); } });
+  const capa = h("div", { class: "velo", onclick: e => { if (e.target === capa) cerrar(); } },
+    h("div", { class: "modal ancho-ref", role: "dialog", "aria-modal": "true", "aria-labelledby": "sug-tit" },
+      h("h3", { id: "sug-tit", text: "Sugerir tarjeta" }),
+      h("p", { class: "nota", text: "Describe el concepto. Te propongo una tarjeta a partir de tus tarjetas parecidas o de plantillas con rendimientos típicos, ligada a los insumos de tu catálogo. Sale como borrador punteado: revísala antes de usarla." }),
+      h("label", { for: "sug-desc" }, "Concepto", desc),
+      h("div", { class: "acciones", style: "align-items:flex-end" }, h("label", { for: "sug-unidad" }, "Unidad", unidad), h("button", { class: "btn primario", onclick: busca, text: "Sugerir" })),
+      iaCaja,
+      res,
+      h("div", { class: "acciones", style: "justify-content:flex-end" }, h("button", { class: "btn", onclick: cerrar, text: "Cerrar" }))));
+  $("#capa").append(capa);
+  pintaIA();
+  desc.focus();
+}
+/* Aviso arriba de una tarjeta en borrador. */
+function avisoBorrador(con) {
+  const b = con.borradorIA;
+  const pendientes = (con.comps || []).filter(c => c.ia).length;
+  return h("div", { class: "borrador-ia", role: "note" },
+    h("div", null, h("span", { class: "chip ia", text: "Borrador IA" }), " ",
+      h("b", { text: "Sugerido de " + (b.titulo || "una plantilla").replace(/^Plantilla: /, "la plantilla ") }),
+      h("p", { class: "nota", text: `Revisa insumos, cantidades, rendimientos y precios. Los renglones punteados (${pendientes}) aún no los tocas. Sale como error en Revisión hasta que lo marques como revisado.` })),
+    h("button", { class: "btn", onclick: () => {
+      const d = marcaDeshacer();
+      delete con.borradorIA; for (const c of con.comps || []) delete c.ia;
+      Store.pon("conceptos", con); toast(con.clave + " marcado como revisado", false, d); pinta();
+    }, text: "Marcar como revisado" }));
+}
+
+/* =====================================================================
    Navegación por grupos
    ===================================================================== */
 const GRUPOS = [
   ["presupuesto", "Presupuesto", ["presupuesto", "revision", "tarjetas", "insumos", "manoobra", "auxiliares", "explosion", "referencia", "cotizaciones", "plantillas", "factores"]],
-  ["control", "Control de obra", ["cambios", "estimaciones", "soporte", "inventario"]],
+  ["control", "Control de obra", ["cambios", "estimaciones", "soporte"]],
   ["ajustes", "Ajustes", ["parametros", "datos"]],
 ];
 UI.ultimoDe = {};
