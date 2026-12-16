@@ -2890,6 +2890,66 @@ const PDFT = (() => {
   /* Resumen de la obra con la misma plantilla de las estimaciones: membrete, franja de título,
      tablas con bordes y firmas. D = { fecha, vigente, estimado, estimaciones: [{numero, inicio, fin, imp, acumulado}],
      cambios: {original, aditivas, deductivas, extras, vigente} } */
+  /* ---------------- presupuesto (mismo formato que las estimaciones) ---------------- */
+  function presupuestoPDF(jsPDF, S, motor, opc = {}) {
+    const doc = new jsPDF({ unit: "pt", format: "letter", orientation: "portrait", compress: true });
+    const M = datosMembrete(S, opc.ajustes);
+    const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), [x0, x1] = margenes(W);
+    const titulo = "PRESUPUESTO DE OBRA";
+    const top = membrete(doc, M, titulo) + 6;
+    const cons = Object.values(S.conceptos).sort(opc.orden || ((a, b) => String(a.clave).localeCompare(String(b.clave), "es", { numeric: true })));
+    const hayPartidas = cons.some(c => c.partida);
+    const body = [];
+    let partida = null, subt = 0, total = 0;
+    const cierra = () => { if (hayPartidas && partida !== null) body.push([{ content: "Subtotal " + txt(partida || "sin partida"), colSpan: 5, styles: { halign: "right", fontStyle: "bold" } }, { content: money(subt), styles: { fontStyle: "bold" } }]); };
+    for (const con of cons) {
+      if (hayPartidas && con.partida !== partida) {
+        cierra(); partida = con.partida; subt = 0;
+        body.push([{ content: "Partida " + txt(partida || "sin partida"), colSpan: 6, styles: { fontStyle: "bold", fillColor: BEIGE } }]);
+      }
+      let pu = 0; try { pu = motor.tarjeta(con).pu; } catch {}
+      const imp = motor.importe(con, pu);
+      subt += imp; total += imp;
+      body.push([txt(con.clave), txt(con.descripcion), txt(con.unidad), dec(Number(con.cantidadObra) || 0, 3), money(pu), money(imp)]);
+    }
+    cierra();
+    doc.autoTable({
+      startY: top, margin: { left: x0, right: W - x1, top: top, bottom: 50 },
+      head: [["Clave", "Concepto", "Unidad", "Cantidad", "P. Unitario", "Importe"]],
+      body, theme: "grid",
+      styles: { font: "helvetica", fontSize: 7.5, cellPadding: 2.5, textColor: 0, lineColor: [150, 150, 150], lineWidth: 0.3, valign: "top" },
+      headStyles: { fillColor: BEIGE, textColor: 0, fontStyle: "bold", halign: "center" },
+      columnStyles: { 0: { cellWidth: 66 }, 1: { cellWidth: "auto" }, 2: { cellWidth: 36, halign: "center" }, 3: { cellWidth: 58, halign: "right" }, 4: { cellWidth: 66, halign: "right" }, 5: { cellWidth: 74, halign: "right", fontStyle: "bold" } },
+      didDrawPage: () => { if (doc.internal.getCurrentPageInfo().pageNumber > 1) membrete(doc, M, titulo); },
+    });
+    let y = doc.lastAutoTable.finalY + 16;
+    if (y > H - 170) { doc.addPage(); y = membrete(doc, M, titulo) + 16; }
+    const ivaPct = (S.obra || {}).iva ?? 0.16, iva = Math.round(total * ivaPct * 100) / 100;
+    const xl = x1 - 230;
+    doc.setFontSize(9);
+    for (const [etq, v, negrita] of [["Importe total sin IVA", total, true], [`IVA ${pctTxt(ivaPct, 0)}`, iva], ["Total con IVA", total + iva, true]]) {
+      doc.setFont("helvetica", negrita ? "bold" : "normal");
+      doc.text(etq, xl, y); doc.text(money(v), x1, y, { align: "right" }); y += 14;
+    }
+    doc.setFont("helvetica", "bold"); doc.setFontSize(7.5);
+    doc.text(importeConLetra(total + iva), x1, y + 2, { align: "right" });
+    const yf = y + 60;
+    if (yf < H - 40 && (opc.firmas || []).some(f => f && (f.nombre || f.cargo))) {
+      const anchos = (x1 - x0) / 3;
+      ["ELABORÓ", "REVISÓ", "AUTORIZÓ"].forEach((t, i) => {
+        const fz = (opc.firmas || [])[i] || {};
+        const cx = x0 + anchos * i + anchos / 2;
+        doc.setLineWidth(0.6); doc.line(cx - 70, yf, cx + 70, yf);
+        doc.setFont("helvetica", "bold"); doc.setFontSize(7.5); doc.text(t, cx, yf + 9, { align: "center" });
+        if (fz.nombre) { doc.setFontSize(8.5); doc.text(txt(fz.nombre).toUpperCase(), cx, yf + 19, { align: "center" }); }
+        if (fz.cargo) { doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); doc.text(txt(fz.cargo), cx, yf + (fz.nombre ? 28 : 19), { align: "center" }); }
+      });
+    }
+    pies(doc, M);
+    doc.setProperties({ title: `Presupuesto - ${S.obra.nombre || ""}`, creator: "APU Abierto" });
+    return doc;
+  }
+
   function resumenPDF(jsPDF, S, D, opc = {}) {
     const doc = new jsPDF({ unit: "pt", format: "letter", orientation: "portrait", compress: true });
     const M = datosMembrete(S, opc.ajustes);
@@ -2951,7 +3011,7 @@ const PDFT = (() => {
   }
 
   const nombreArchivo = t => String(t || "tarjeta").normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 80) || "tarjeta";
-  return { crear, estimacionPDF, resumenPDF, importeConLetra, letras, nombreArchivo };
+  return { crear, estimacionPDF, resumenPDF, presupuestoPDF, importeConLetra, letras, nombreArchivo };
 })();
 if (typeof module !== "undefined") module.exports = PDFT;
 </script>
@@ -5151,248 +5211,50 @@ function respaldoJSON() { return JSON.stringify({ app: "apu-abierto", version: 2
 function nombreBase() { return (norm(S.obra.nombre || "obra").replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 40) || "obra"); }
 
 /* =====================================================================
-   Compartir por WhatsApp: ficha técnica en PNG (tarjeta o presupuesto) + texto con formato.
-   Fondo blanco, cifras en mono, logo APU/abierto discreto y el logo del membrete si existe.
-   En el celular usa la hoja de compartir del sistema (Web Share con archivo); si no se puede,
-   ofrece WhatsApp con texto (wa.me), copiar texto o imagen y descargar el PNG.
+   Compartir por WhatsApp: la tarjeta o el presupuesto como imagen con el MISMO formato de los PDF
+   (membrete, franjas beige, tabla con bordes, pie). Se genera el PDF con PDFT y se pinta a PNG con pdf.js.
+   En el celular usa la hoja de compartir (Web Share con archivo); si no se puede, descarga, copia o wa.me.
    ===================================================================== */
 const FICHA = (() => {
-  const W = 1080, PAD = 64, TINTA = "#09090B", GRIS = "#52525B", TENUE = "#A1A1AA", BORDE = "#E4E4E7", FONDO_SUAVE = "#F4F4F5", NARANJA = "#F97316";
-  const UI_F = '"Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
-  const MONO_F = '"JetBrains Mono", ui-monospace, Menlo, Consolas, monospace';
   const NOMBRE = { "MATERIALES": "Materiales", "AUXILIARES": "Básicos", "MANO DE OBRA": "Mano de obra", "EQUIPO": "Maquinaria y equipo" };
-  const dinero = x => fmtMoneda.format(x || 0).replace(/ /g, " ");
+  const dinero = x => fmtMoneda.format(x || 0).replace(/\u00a0/g, " ");
   const numero = (x, d) => (x || 0).toLocaleString("es-MX", { minimumFractionDigits: d, maximumFractionDigits: d });
   const porc = x => ((x || 0) * 100).toLocaleString("es-MX", { maximumFractionDigits: 2 }) + " %";
   const limpia = s => String(s ?? "").replace(/\s+/g, " ").trim();
-  const fecha = () => new Date().toLocaleDateString("es-MX", { day: "numeric", month: "short", year: "numeric" });
 
-  async function fuentes() {
-    if (!document.fonts?.load) return;
-    try {
-      await Promise.race([Promise.all([
-        document.fonts.load('400 24px "Inter"'), document.fonts.load('600 24px "Inter"'), document.fonts.load('700 24px "Inter"'),
-        document.fonts.load('400 24px "JetBrains Mono"'), document.fonts.load('600 24px "JetBrains Mono"')]), new Promise(r => setTimeout(r, 1500))]);
-    } catch { /* sin fuentes web: usa las del sistema */ }
+  /* Última hoja: quita el blanco entre el contenido y el pie para que la imagen no traiga media hoja vacía. */
+  function recortaBlanco(c, pie) {
+    const g = c.getContext("2d"), W = c.width, limite = c.height - pie;
+    const d = g.getImageData(0, 0, W, limite).data;
+    let fondo = limite - 1;
+    fuera: for (; fondo > 0; fondo--) { const o = fondo * W * 4; for (let x = 0; x < W * 4; x += 8) if (d[o + x] < 235) break fuera; }
+    const corte = Math.min(limite, fondo + 60);
+    if (limite - corte < 80) return c;
+    const out = document.createElement("canvas"); out.width = W; out.height = corte + pie;
+    const o = out.getContext("2d");
+    o.drawImage(c, 0, 0, W, corte, 0, 0, W, corte);
+    o.drawImage(c, 0, c.height - pie, W, pie, 0, corte, W, pie);
+    return out;
   }
-  function cargaImagen(src) {
-    return new Promise(res => { if (!src) return res(null); const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = src; });
-  }
-  /* Pinta en dos pasadas: primero mide (alto), luego dibuja en un lienzo del alto justo. */
-  function lienzo(dibuja) {
-    const medir = document.createElement("canvas").getContext("2d");
-    const alto = dibuja(medir, false);
-    const c = document.createElement("canvas");
-    c.width = W; c.height = Math.ceil(alto);
-    const g = c.getContext("2d");
-    g.fillStyle = "#FFFFFF"; g.fillRect(0, 0, c.width, c.height);
-    dibuja(g, true);
-    return c;
-  }
-  function f(g, peso, tam, mono) { g.font = `${peso} ${tam}px ${mono ? MONO_F : UI_F}`; }
-  function corta(g, s, ancho) {
-    if (g.measureText(s).width <= ancho) return s;
-    let a = 0, b = s.length;
-    while (a < b) { const m = (a + b + 1) >> 1; if (g.measureText(s.slice(0, m) + "…").width <= ancho) a = m; else b = m - 1; }
-    return s.slice(0, a).trimEnd() + "…";
-  }
-  function parte(g, s, ancho, maxLineas = 99) {
-    const palabras = limpia(s).split(" "), lineas = [];
-    let l = "";
-    for (const p of palabras) {
-      const prueba = l ? l + " " + p : p;
-      if (g.measureText(prueba).width <= ancho || !l) l = prueba; else { lineas.push(l); l = p; }
+  /* Pinta todas las páginas del PDF una debajo de otra en un solo PNG (ancho ~1400 px). */
+  async function pdfAPNG(buf) {
+    const pdfjs = await cargaPDFJS();
+    const pdf = await pdfjs.getDocument({ data: new Uint8Array(buf.slice(0)), isEvalSupported: false, verbosity: 0 }).promise;
+    const n = Math.min(pdf.numPages, 8), pags = [];
+    for (let p = 1; p <= n; p++) {
+      const pag = await pdf.getPage(p);
+      const vp = pag.getViewport({ scale: 1400 / pag.getViewport({ scale: 1 }).width });
+      const c = document.createElement("canvas"); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+      const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
+      await pag.render({ canvasContext: g, viewport: vp }).promise;
+      pags.push(p === pdf.numPages ? recortaBlanco(c, Math.round(48 * vp.scale)) : c);
     }
-    if (l) lineas.push(l);
-    if (lineas.length > maxLineas) { const r = lineas.slice(0, maxLineas); r[maxLineas - 1] = corta(g, r[maxLineas - 1] + " " + lineas.slice(maxLineas).join(" "), ancho); return r; }
-    return lineas;
-  }
-  function rect(g, x, y, w, hh, r, color) {
-    g.fillStyle = color; g.beginPath();
-    if (g.roundRect) g.roundRect(x, y, w, hh, r); else g.rect(x, y, w, hh);
-    g.fill();
-  }
-  /* El logo de APU/abierto: la A con travesaño naranja. */
-  function iso(g, x, y, tam) { dibujaLogoA(g, x, y, tam, TINTA); }
-  function marcaAPU(g, xDer, y) {
-    f(g, 700, 22); const wA = g.measureText("APU").width;
-    f(g, 400, 22); const wS = g.measureText("/").width, wB = g.measureText("abierto").width;
-    let x = xDer - (wA + wS + wB);
-    iso(g, x - 34, y - 22, 28);
-    g.textBaseline = "alphabetic"; g.textAlign = "left";
-    f(g, 700, 22); g.fillStyle = TINTA; g.fillText("APU", x, y); x += wA;
-    f(g, 400, 22); g.fillStyle = NARANJA; g.fillText("/", x, y); x += wS;
-    g.fillStyle = TINTA; g.fillText("abierto", x, y);
-  }
-  /* Encabezado común: logo del membrete + empresa a la izquierda, APU/abierto a la derecha. */
-  function encabezado(g, pinta, M, logo, y) {
-    let x = PAD;
-    if (logo) {
-      const k = Math.min(200 / logo.width, 64 / logo.height), w = logo.width * k, hh = logo.height * k;
-      if (pinta) g.drawImage(logo, x, y + (64 - hh) / 2, w, hh);
-      x += w + 20;
-    }
-    if (pinta) {
-      g.textAlign = "left"; g.textBaseline = "alphabetic";
-      if (M.empresa) { f(g, 600, 24); g.fillStyle = TINTA; g.fillText(corta(g, limpia(M.empresa), W - PAD - 260 - x), x, y + 30); }
-      f(g, 400, 20); g.fillStyle = GRIS;
-      const sub = [M.obra, M.municipio].filter(Boolean).map(limpia).join(" · ");
-      if (sub) g.fillText(corta(g, sub, W - PAD - 260 - x), x, y + (M.empresa ? 58 : 40));
-      marcaAPU(g, W - PAD, y + 30);
-      g.fillStyle = BORDE; g.fillRect(PAD, y + 88, W - 2 * PAD, 2);
-    }
-    return y + 90;
-  }
-  function pie(g, pinta, y) {
-    y += 24;
-    if (pinta) {
-      g.fillStyle = BORDE; g.fillRect(PAD, y, W - 2 * PAD, 2);
-      f(g, 400, 18); g.fillStyle = TENUE; g.textAlign = "left";
-      g.fillText(fecha() + " · Precios antes de IVA", PAD, y + 40);
-      g.textAlign = "right"; g.fillText("Calculado con APU Abierto · Herramienta libre de ingeniería de costos", W - PAD, y + 40);
-      g.textAlign = "left";
-    }
-    return y + 70;
-  }
-
-  /* ---------------- tarjeta ---------------- */
-  function dibujaTarjeta(g, pinta, con, t, M, logo) {
-    let y = encabezado(g, pinta, M, logo, PAD - 8) + 40;
-    const izq = PAD, der = W - PAD;
-    // etiqueta + clave
-    f(g, 600, 18);
-    if (pinta) { g.fillStyle = GRIS; g.textAlign = "left"; g.fillText("TARJETA DE PRECIO UNITARIO", izq, y); }
-    y += 40;
-    f(g, 600, 30, true);
-    if (pinta) { g.fillStyle = TINTA; g.fillText(limpia(con.clave), izq, y); }
-    if (con.partida) { f(g, 400, 20); if (pinta) { g.fillStyle = GRIS; g.textAlign = "right"; g.fillText(corta(g, "Partida " + limpia(con.partida), 420), der, y); g.textAlign = "left"; } }
-    y += 20;
-    f(g, 400, 24);
-    const desc = parte(g, con.descripcion || "", der - izq, 5);
-    for (const l of desc) { y += 34; if (pinta) { g.fillStyle = TINTA; g.fillText(l, izq, y); } }
-    y += 32;
-    // caja del P.U.
-    if (pinta) {
-      rect(g, izq, y, der - izq, 120, 18, FONDO_SUAVE);
-      rect(g, izq, y + 22, 6, 76, 3, NARANJA);
-      f(g, 500, 20); g.fillStyle = GRIS; g.fillText("Precio unitario", izq + 32, y + 48);
-      f(g, 400, 18); g.fillText("por " + limpia(con.unidad || "unidad") + ", antes de IVA", izq + 32, y + 80);
-      f(g, 700, 52, true); g.fillStyle = TINTA; g.textAlign = "right"; g.fillText(dinero(t.pu), der - 32, y + 78); g.textAlign = "left";
-    }
-    y += 120 + 44;
-    // secciones
-    const cCant = der - 330, cPU = der - 170, cImp = der;
-    for (const s of t.secciones) {
-      f(g, 600, 21);
-      if (pinta) {
-        g.fillStyle = TINTA; g.fillText(NOMBRE[s.nombre] || s.nombre, izq, y);
-        f(g, 600, 21, true); g.textAlign = "right"; g.fillText(dinero(s.subtotal), cImp, y); g.textAlign = "left";
-      }
-      y += 16;
-      if (pinta) { g.fillStyle = BORDE; g.fillRect(izq, y, der - izq, 2); }
-      y += 8;
-      for (const l of s.lineas) {
-        y += 34;
-        f(g, 400, 19); const dl = parte(g, l.it.descripcion || "", cCant - 120 - izq - 160, 2);
-        if (pinta) {
-          f(g, 500, 17, true); g.fillStyle = GRIS; g.fillText(corta(g, limpia(l.it.clave), 150), izq, y);
-          f(g, 400, 19); g.fillStyle = TINTA; dl.forEach((d, i) => g.fillText(d, izq + 160, y + i * 26));
-          f(g, 400, 17, true); g.fillStyle = GRIS; g.textAlign = "right";
-          g.fillText(numero(l.cant, 4) + " " + limpia(l.it.unidad).slice(0, 6), cCant, y);
-          g.fillText(dinero(l.pu), cPU, y);
-          g.fillStyle = TINTA; g.fillText(dinero(l.importe), cImp, y); g.textAlign = "left";
-        }
-        y += (dl.length - 1) * 26;
-      }
-      y += 52;
-    }
-    if (t.hm || t.es) {
-      const extra = [["Herramienta menor", t.o.herramientaMenor, t.hm], ["Equipo de seguridad", t.o.equipoSeguridad, t.es]].filter(r => r[2]);
-      for (const [n, p, v] of extra) {
-        if (pinta) { f(g, 400, 19); g.fillStyle = TINTA; g.fillText(n + " (" + porc(p) + " de la mano de obra)", izq, y); f(g, 400, 17, true); g.textAlign = "right"; g.fillText(dinero(v), cImp, y); g.textAlign = "left"; }
-        y += 34;
-      }
-      y += 18;
-    }
-    // sobrecostos
-    const filas = [
-      ["Costo directo", null, t.cd, true], ["Indirectos", t.o.indirectos, t.ind], ["Financiamiento", t.o.financiamiento, t.fin],
-      ["Utilidad", t.o.utilidad, t.util], ["Cargos adicionales", t.o.cargosAdicionales, t.ca]].filter(r => r[3] || r[2]);
-    if (pinta) rect(g, izq, y - 6, der - izq, filas.length * 40 + 84, 18, FONDO_SUAVE);
-    y += 34;
-    for (const [n, p, v, fuerte] of filas) {
-      if (pinta) {
-        f(g, fuerte ? 600 : 400, 20); g.fillStyle = TINTA; g.fillText(n, izq + 28, y);
-        if (p != null) { f(g, 400, 18, true); g.fillStyle = GRIS; g.textAlign = "right"; g.fillText(porc(p), cPU, y); }
-        f(g, fuerte ? 600 : 400, 19, true); g.fillStyle = TINTA; g.textAlign = "right"; g.fillText(dinero(v), cImp - 28, y); g.textAlign = "left";
-      }
-      y += 40;
-    }
-    if (pinta) {
-      g.fillStyle = BORDE; g.fillRect(izq + 28, y - 22, der - izq - 56, 2);
-      f(g, 700, 22); g.fillStyle = TINTA; g.fillText("Precio unitario", izq + 28, y + 12);
-      f(g, 700, 24, true); g.textAlign = "right"; g.fillText(dinero(t.pu), cImp - 28, y + 12); g.textAlign = "left";
-    }
-    y += 50;
-    return pie(g, pinta, y);
-  }
-
-  /* ---------------- presupuesto ---------------- */
-  const MAX_RENGLONES = 220;
-  function dibujaPresupuesto(g, pinta, datos, M, logo) {
-    const { filas, total, directo, n } = datos;
-    let y = encabezado(g, pinta, M, logo, PAD - 8) + 40;
-    const izq = PAD, der = W - PAD;
-    f(g, 600, 18);
-    if (pinta) { g.fillStyle = GRIS; g.textAlign = "left"; g.fillText("PRESUPUESTO DE OBRA", izq, y); }
-    y += 42;
-    f(g, 700, 30);
-    const tit = parte(g, M.obra || "Presupuesto", der - izq, 2);
-    for (const l of tit) { if (pinta) { g.fillStyle = TINTA; g.fillText(l, izq, y); } y += 40; }
-    y += 8;
-    if (pinta) {
-      rect(g, izq, y, der - izq, 120, 18, FONDO_SUAVE);
-      rect(g, izq, y + 22, 6, 76, 3, NARANJA);
-      f(g, 500, 20); g.fillStyle = GRIS; g.fillText("Total antes de IVA", izq + 32, y + 48);
-      f(g, 400, 18); g.fillText(n + (n === 1 ? " concepto" : " conceptos") + " · costo directo " + dinero(directo), izq + 32, y + 80);
-      f(g, 700, 48, true); g.fillStyle = TINTA; g.textAlign = "right"; g.fillText(dinero(total), der - 32, y + 76); g.textAlign = "left";
-    }
-    y += 120 + 48;
-    const cCant = der - 360, cPU = der - 190, cImp = der;
-    if (pinta) {
-      f(g, 600, 16); g.fillStyle = GRIS;
-      g.fillText("CLAVE · CONCEPTO", izq, y);
-      g.textAlign = "right"; g.fillText("CANTIDAD", cCant, y); g.fillText("P.U.", cPU, y); g.fillText("IMPORTE", cImp, y); g.textAlign = "left";
-    }
-    y += 14;
-    if (pinta) { g.fillStyle = BORDE; g.fillRect(izq, y, der - izq, 2); }
-    y += 6;
-    for (const r of filas) {
-      if (r.tipo === "partida") {
-        y += 46;
-        if (pinta) { f(g, 600, 20); g.fillStyle = TINTA; g.fillText(corta(g, "Partida " + limpia(r.nombre || "sin partida"), cImp - izq - 220), izq, y); f(g, 600, 19, true); g.textAlign = "right"; g.fillText(dinero(r.subtotal), cImp, y); g.textAlign = "left"; }
-        y += 8;
-        continue;
-      }
-      if (r.tipo === "mas") { y += 38; if (pinta) { f(g, 400, 18); g.fillStyle = GRIS; g.fillText(r.texto, izq, y); } continue; }
-      y += 38;
-      f(g, 400, 18); const dl = parte(g, r.con.descripcion || "", cCant - 130 - izq - 140, 2);
-      if (pinta) {
-        f(g, 500, 16, true); g.fillStyle = GRIS; g.fillText(corta(g, limpia(r.con.clave), 130), izq, y);
-        f(g, 400, 18); g.fillStyle = TINTA; dl.forEach((d, i) => g.fillText(d, izq + 140, y + i * 25));
-        f(g, 400, 16, true); g.fillStyle = GRIS; g.textAlign = "right";
-        g.fillText(numero(Number(r.con.cantidadObra) || 0, 2) + " " + limpia(r.con.unidad).slice(0, 6), cCant, y);
-        g.fillText(dinero(r.pu), cPU, y);
-        g.fillStyle = TINTA; g.fillText(dinero(r.importe), cImp, y); g.textAlign = "left";
-      }
-      y += (dl.length - 1) * 25;
-    }
-    y += 24;
-    if (pinta) { g.fillStyle = TINTA; g.fillRect(izq, y, der - izq, 2); }
-    y += 44;
-    if (pinta) { f(g, 700, 22); g.fillStyle = TINTA; g.fillText("Total antes de IVA", izq, y); f(g, 700, 24, true); g.textAlign = "right"; g.fillText(dinero(total), cImp, y); g.textAlign = "left"; }
-    y += 20;
-    return pie(g, pinta, y);
+    const SEP = 16;
+    const out = document.createElement("canvas");
+    out.width = pags[0].width; out.height = pags.reduce((a, c) => a + c.height, 0) + SEP * (pags.length - 1);
+    const g = out.getContext("2d"); g.fillStyle = "#D4D4D8"; g.fillRect(0, 0, out.width, out.height);
+    let y = 0; for (const c of pags) { g.drawImage(c, 0, y); y += c.height + SEP; }
+    return { canvas: out, paginas: pdf.numPages };
   }
 
   function datosPresupuesto(M) {
@@ -5410,10 +5272,10 @@ const FICHA = (() => {
     for (const r of calc) {
       if (hayPartidas && r.con.partida !== partida) { partida = r.con.partida; cab = { tipo: "partida", nombre: partida, subtotal: 0 }; filas.push(cab); }
       if (cab) cab.subtotal += r.importe;
-      if (puestos < MAX_RENGLONES) filas.push(r);
+      if (puestos < 9999) filas.push(r);
       puestos++;
     }
-    if (puestos > MAX_RENGLONES) filas.push({ tipo: "mas", texto: `… y ${puestos - MAX_RENGLONES} conceptos más (ver el PDF completo)` });
+    if (puestos > 9999) filas.push({ tipo: "mas", texto: `… y ${puestos - 9999} conceptos más (ver el PDF completo)` });
     return { filas, total, directo, n: cons.length };
   }
 
@@ -5462,25 +5324,23 @@ const FICHA = (() => {
   const corta1 = (s, n) => s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s;
 
   async function crea(tipo, con) {
-    await fuentes();
+    const jsPDF = await cargaJsPDF();
     const M = crearMotor(S);
-    const A = Store.ajustes || {}, o = S.obra || {};
-    const Mb = { empresa: o.empresa || A.empresa || "", obra: o.nombre || "", municipio: o.municipio || "" };
-    const logo = await cargaImagen(A.logo || "");
-    let canvas, texto, nombre;
+    let doc, texto, nombre;
     if (tipo === "tarjeta") {
-      const t = M.tarjeta(con);
-      canvas = lienzo((g, pinta) => dibujaTarjeta(g, pinta, con, t, Mb, logo));
-      texto = textoTarjeta(con, t);
-      nombre = "APU_" + (limpia(con.clave).replace(/[^\w.-]+/g, "_") || "tarjeta") + ".png";
+      doc = PDFT.crear(jsPDF, S, [con], { ajustes: Store.ajustes });
+      texto = textoTarjeta(con, M.tarjeta(con));
+      nombre = "tarjeta_" + PDFT.nombreArchivo(con.clave);
     } else {
-      const d = datosPresupuesto(M);
-      canvas = lienzo((g, pinta) => dibujaPresupuesto(g, pinta, d, Mb, logo));
-      texto = textoPresupuesto(Mb, d);
-      nombre = "presupuesto_" + nombreBase() + ".png";
+      doc = PDFT.presupuestoPDF(jsPDF, S, M, { ajustes: Store.ajustes, firmas: firmasObra(), orden: ordenConcepto });
+      const A = Store.ajustes || {}, o = S.obra || {};
+      texto = textoPresupuesto({ empresa: o.empresa || A.empresa || "", obra: o.nombre || "" }, datosPresupuesto(M));
+      nombre = "presupuesto_" + nombreBase();
     }
+    const buf = doc.output("arraybuffer");
+    const { canvas, paginas } = await pdfAPNG(buf);
     const blob = await new Promise(r => canvas.toBlob(r, "image/png"));
-    return { blob, url: canvas.toDataURL("image/png"), texto, nombre };
+    return { blob, url: canvas.toDataURL("image/png"), texto, nombre: nombre + ".png", pdf: new Blob([buf], { type: "application/pdf" }), nombrePDF: nombre + ".pdf", paginas };
   }
   return { crea };
 })();
@@ -5496,9 +5356,16 @@ async function copiaTexto(t) {
 async function compartirFicha(tipo, con) {
   if (tipo === "presupuesto" && !Object.keys(S.conceptos).length) { toast("No hay conceptos en el presupuesto", true); return; }
   let F;
+  toast("Armando la imagen…");
   try { F = await FICHA.crea(tipo, con); } catch (e) { console.error(e); toast("No se pudo armar la imagen: " + (e.message || e), true); return; }
   const archivo = new File([F.blob], F.nombre, { type: "image/png" });
+  const archivoPDF = new File([F.pdf], F.nombrePDF, { type: "application/pdf" });
   const puedeArchivo = !!(navigator.canShare && navigator.canShare({ files: [archivo] }));
+  const puedePDF = !!(navigator.canShare && navigator.canShare({ files: [archivoPDF] }));
+  const compartirPDF = async () => {
+    try { await navigator.share({ files: [archivoPDF] }); cerrar(); }
+    catch (e) { if (e?.name !== "AbortError") toast("Este navegador no dejó compartir el PDF. Descárgalo y adjúntalo en WhatsApp.", true); }
+  };
   const cerrar = () => capa.remove();
   const compartirSistema = async () => {
     try { await navigator.share({ files: [archivo], text: F.texto }); cerrar(); }
@@ -5515,20 +5382,22 @@ async function compartirFicha(tipo, con) {
   };
   const copiarImagen = async () => {
     try { await navigator.clipboard.write([new ClipboardItem({ "image/png": F.blob })]); toast("Imagen copiada: pégala en WhatsApp Web o Desktop"); }
-    catch { toast("Este navegador no deja copiar imágenes. Usa Descargar PNG.", true); }
+    catch { toast("Este navegador no deja copiar imágenes. Usa Descargar imagen.", true); }
   };
   const puedeCopiarImg = typeof ClipboardItem !== "undefined" && !!navigator.clipboard?.write;
   const capa = h("div", { class: "velo", onclick: e => { if (e.target === capa) cerrar(); }, onkeydown: e => { if (e.key === "Escape") cerrar(); } },
     h("div", { class: "modal", role: "dialog", "aria-modal": "true", "aria-label": "Compartir por WhatsApp", style: "max-width:520px;max-height:92vh;overflow:auto" },
       h("h3", { text: tipo === "tarjeta" ? "Compartir tarjeta " + (con.clave || "") : "Compartir presupuesto" }),
       h("div", { style: "border:1px solid var(--line, #E4E4E7);border-radius:12px;overflow:auto;max-height:46vh;background:#fff" },
-        h("img", { src: F.url, alt: "Vista previa de la ficha", style: "display:block;width:100%;height:auto" })),
+        h("img", { src: F.url, alt: "Vista previa con el formato del PDF", style: "display:block;width:100%;height:auto" })),
       h("div", { class: "acciones", style: "display:grid;gap:8px;grid-template-columns:1fr 1fr" },
         puedeArchivo ? h("button", { class: "btn primario", style: "grid-column:1/-1", onclick: compartirSistema, text: "Compartir imagen…" }) : null,
-        h("button", { class: "btn" + (puedeArchivo ? "" : " primario"), style: puedeArchivo ? null : "grid-column:1/-1", onclick: () => guardaArchivo(F.nombre, F.blob), text: "Descargar PNG" }),
+        h("button", { class: "btn" + (puedeArchivo ? "" : " primario"), onclick: () => guardaArchivo(F.nombre, F.blob), text: "Descargar imagen" }),
+        h("button", { class: "btn", onclick: () => puedePDF ? compartirPDF() : guardaArchivo(F.nombrePDF, F.pdf), text: puedePDF ? "Compartir PDF…" : "Descargar PDF" }),
         h("button", { class: "btn", onclick: waTexto, text: "WhatsApp con texto" }),
         h("button", { class: "btn", onclick: async () => toast(await copiaTexto(F.texto) ? "Texto copiado" : "No se pudo copiar el texto", false), text: "Copiar texto" }),
         puedeCopiarImg ? h("button", { class: "btn", onclick: copiarImagen, text: "Copiar imagen" }) : null),
+      F.paginas > 8 ? h("p", { class: "nota", text: `La imagen trae las primeras 8 de ${F.paginas} hojas; el PDF va completo.` }) : null,
       h("details", null, h("summary", { class: "nota", text: "Ver el texto que se manda" }),
         h("pre", { class: "mono", style: "white-space:pre-wrap;font-size:13px;margin:8px 0 0", text: F.texto })),
       h("div", { class: "acciones", style: "justify-content:flex-end" }, h("button", { class: "btn", onclick: cerrar, text: "Cerrar" }))));
