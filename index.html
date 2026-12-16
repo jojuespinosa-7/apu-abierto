@@ -3911,6 +3911,66 @@ function partir(datos) {
 }
 
 /* =====================================================================
+   Guardado en el navegador con IndexedDB (GitHub Pages u otro sitio fuera de Claude).
+   localStorage solo admite ~5 MB por sitio y se llenaba con unas 40 fotos; IndexedDB
+   usa el espacio libre del equipo. Cada obra es un registro: guardar una no reescribe las demás.
+   ===================================================================== */
+const IDBObras = {
+  db: null,
+  abre() {
+    return new Promise((res, rej) => {
+      if (typeof indexedDB === "undefined" || !indexedDB) return rej(new Error("Este navegador no tiene IndexedDB"));
+      const r = indexedDB.open("apu-abierto-obras", 1);
+      r.onupgradeneeded = () => { const d = r.result; for (const n of ["obras", "ajustes"]) if (!d.objectStoreNames.contains(n)) d.createObjectStore(n); };
+      r.onsuccess = () => { this.db = r.result; res(this.db); };
+      r.onerror = () => rej(r.error); r.onblocked = () => rej(new Error("IndexedDB bloqueado por otra pestaña"));
+    });
+  },
+  tx(tiendas, modo, fn) {
+    return new Promise((res, rej) => {
+      let t, r;
+      try { t = this.db.transaction(tiendas, modo, { durability: "strict" }); r = fn(t); if (modo === "readwrite") t.commit?.(); } catch (e) { rej(e); return; }
+      t.oncomplete = () => res(r && "result" in r ? r.result : undefined);
+      t.onerror = () => rej(t.error); t.onabort = () => rej(t.error || new Error("Se canceló el guardado"));
+    });
+  },
+  /* put clona el objeto al momento; si trae algo que no se puede clonar, se limpia con JSON. */
+  put(t, tienda, valor, llave) { const s = t.objectStore(tienda); try { return s.put(valor, llave); } catch (e) { if (e?.name === "DataCloneError") return s.put(limpio(valor), llave); throw e; } },
+  async todas() {
+    const obras = {}; let ajustes = null;
+    await this.tx(["obras", "ajustes"], "readonly", t => {
+      const c = t.objectStore("obras").openCursor();
+      c.onsuccess = () => { const k = c.result; if (k) { obras[k.key] = k.value; k.continue(); } };
+      const a = t.objectStore("ajustes").get("ajustes"); a.onsuccess = () => { ajustes = a.result || null; };
+    });
+    return { obras, ajustes };
+  },
+  una(id) { return this.tx(["obras"], "readonly", t => t.objectStore("obras").get(id)); },
+  pon(id, datos) { return this.tx(["obras"], "readwrite", t => { this.put(t, "obras", datos, id); }); },
+  quita(id) { return this.tx(["obras"], "readwrite", t => { t.objectStore("obras").delete(id); }); },
+  ajustes(a) { return this.tx(["ajustes"], "readwrite", t => { this.put(t, "ajustes", a, "ajustes"); }); },
+  varias(obras, ajustes) { return this.tx(["obras", "ajustes"], "readwrite", t => { for (const [id, d] of Object.entries(obras)) this.put(t, "obras", d, id); if (ajustes) this.put(t, "ajustes", ajustes, "ajustes"); }); },
+};
+/* Pide al navegador que no borre los datos solo (Safari en iPhone los borra tras 7 días sin abrir el sitio). */
+const Espacio = {
+  persistente: null, usado: null, total: null,
+  async pide() {
+    try { if (navigator.storage?.persisted) this.persistente = await navigator.storage.persisted(); } catch {}
+    try { if (!this.persistente && navigator.storage?.persist) this.persistente = await navigator.storage.persist(); } catch {}
+    return this.mide();
+  },
+  async mide() {
+    try { if (navigator.storage?.estimate) { const e = await navigator.storage.estimate(); this.usado = e.usage ?? null; this.total = e.quota ?? null; } } catch {}
+    return this;
+  },
+};
+const DIAS_RESPALDO = 7;
+const llaveRespaldo = id => "apu-respaldo-" + id;
+function diasSinRespaldo(id) { const f = Date.parse(pref(llaveRespaldo(id)) || ""); return Number.isNaN(f) ? null : Math.floor((Date.now() - f) / 864e5); }
+function marcaRespaldo(id) { pref(llaveRespaldo(id), new Date().toISOString()); }
+function mb(b) { return b == null ? "?" : b >= 1e9 ? (b / 1e9).toFixed(1) + " GB" : (b / 1e6).toFixed(b < 1e7 ? 1 : 0) + " MB"; }
+
+/* =====================================================================
    Guardado: en la cuenta (db) o en el navegador
    - Cuenta: data/users/<id>/obra-<obra> (datos generales) y
              data/users/<id>/obra-<obra>/partes/<i0|a0|c0…> (catálogo en bloques)
@@ -3932,8 +3992,45 @@ const Store = {
         }
       } catch (e) { console.warn("db no disponible", e); }
     }
+    if (await this.abreIDB()) { this.modo = "local"; Espacio.pide(); return; }
     this.modo = this.localOk() ? "local" : "ninguno";
     this.leerLocal();
+  },
+  /* Abre IndexedDB y, la primera vez, pasa ahí lo que había en localStorage. */
+  async abreIDB() {
+    try {
+      await IDBObras.abre();
+      let { obras, ajustes } = await IDBObras.todas();
+      if (!Object.keys(obras).length && this.localOk()) {
+        this.leerLocal();
+        const viejas = this.local.obras;
+        if (Object.keys(viejas).length || this.local.ajustes) {
+          await IDBObras.varias(viejas, this.local.ajustes);
+          const r = await IDBObras.todas();
+          if (Object.keys(r.obras).length !== Object.keys(viejas).length) throw new Error("No se pasaron todas las obras a IndexedDB");
+          try { localStorage.removeItem(LOCAL_V2); localStorage.removeItem(LOCAL_V1); } catch {}
+          this.migradas = Object.keys(viejas).length;
+          obras = r.obras; ajustes = r.ajustes;
+        }
+      }
+      this.idb = true; this.local = null; this.indice = {};
+      this.ajustes = ajustes || {};
+      for (const [id, d] of Object.entries(obras)) this.indice[id] = metaDe(completa(d), id);
+      return true;
+    } catch (e) {
+      console.warn("IndexedDB no disponible; se usa localStorage", e);
+      this.idb = false; this.local = null; this.indice = {}; this.ajustes = {};
+      return false;
+    }
+  },
+  /* Escribe en IndexedDB sin trabar la pantalla; avisa si falla. */
+  escribeIDB(p) {
+    this.pendiente++; pintaGuardado();
+    return p.then(() => { this.pendiente--; pintaGuardado(); }, e => {
+      this.pendiente--; console.error(e);
+      toast(e?.name === "QuotaExceededError" ? "El equipo ya no tiene espacio para guardar. Exporta un respaldo en Datos y borra fotos u obras que ya no uses." : "No se pudo guardar el último cambio en este navegador. Exporta un respaldo en Datos.", true);
+      pintaGuardado(true);
+    });
   },
   localOk() { try { localStorage.setItem("__apu", "1"); localStorage.removeItem("__apu"); return true; } catch { return false; } },
 
@@ -4013,6 +4110,11 @@ const Store = {
         this.partes.set(d.id, { id: d.id, col: x.col, ids: new Set(Object.keys(x.items || {})) });
         for (const [k, v] of Object.entries(x.items || {})) { datos[x.col][k] = limpio(v); this.ubic.set(x.col + "/" + k, d.id); }
       }
+    } else if (this.idb) {
+      const d = await IDBObras.una(id);
+      if (!d) throw new Error("No encontré esa obra en este navegador.");
+      for (const col of COLS) datos[col] = d[col] || {};
+      datos.obra = Object.assign({}, OBRA_DEFAULT, d.obra);
     } else if (this.local?.obras[id]) {
       const d = this.local.obras[id];
       for (const col of COLS) datos[col] = d[col] || {};
@@ -4039,9 +4141,11 @@ const Store = {
     const id = UI.obraId;
     if (!id) return;
     if (this.modo === "local") {
-      this.local.obras[id] = limpio(S);
       this.indice[id] = metaDe(S, id);
-      this.escribeLocal(); this.sucios.clear(); this.metaSucia = false; pintaGuardado();
+      this.sucios.clear(); this.metaSucia = false;
+      if (this.idb) { this.escribeIDB(IDBObras.pon(id, S)); return; }
+      this.local.obras[id] = limpio(S);
+      this.escribeLocal(); pintaGuardado();
       return;
     }
     if (this.modo !== "cuenta") return;
@@ -4093,6 +4197,7 @@ const Store = {
   ajustes: {},
   guardaAjustes() {
     if (this.modo === "cuenta") return this.encola("ajustes", () => this.raiz.doc("ajustes").set(limpio(this.ajustes)));
+    if (this.modo === "local" && this.idb) return this.escribeIDB(IDBObras.ajustes(this.ajustes));
     if (this.modo === "local") { this.local.ajustes = this.ajustes; this.escribeLocal(); }
   },
   /* Crea una obra completa (importación, ejemplo, duplicado). */
@@ -4110,6 +4215,8 @@ const Store = {
         await conReintento(() => this.refObra(id).set(limpio(meta)));
         avance && avance(partes.length + 1, partes.length + 1);
       } finally { this.pendiente--; pintaGuardado(); }
+    } else if (this.idb) {
+      await this.escribeIDB(IDBObras.pon(id, datos));
     } else {
       this.local.obras[id] = limpio(datos);
       this.escribeLocal();
@@ -4121,7 +4228,8 @@ const Store = {
       const snap = await this.refObra(id).collection("partes").limit(1000).get();
       for (const d of snap.docs) await conReintento(() => this.refObra(id).collection("partes").doc(d.id).delete());
       await conReintento(() => this.refObra(id).delete());
-    } else { delete this.local.obras[id]; this.escribeLocal(); }
+    } else if (this.idb) { await this.escribeIDB(IDBObras.quita(id)); try { localStorage.removeItem(llaveRespaldo(id)); } catch {} }
+    else { delete this.local.obras[id]; this.escribeLocal(); }
     delete this.indice[id];
   },
 };
@@ -5827,6 +5935,26 @@ function panelPDF() {
     h("p", { class: "nota", text: "Usan el membrete de abajo y el municipio de Parámetros." })));
 }
 
+function textoRespaldo(id) {
+  const d = id ? diasSinRespaldo(id) : null;
+  return d === null ? "Todavía no has exportado un respaldo de esta obra." : d === 0 ? "Último respaldo: hoy." : "Último respaldo: hace " + d + (d === 1 ? " día." : " días.");
+}
+/* Cuánto ocupa la app en este navegador y si el navegador prometió no borrarla. */
+function panelEspacio() {
+  const el = h("div", { class: "cuerpo" }, h("p", { class: "nota", text: "Midiendo…" }));
+  const llena = () => {
+    const pct = Espacio.usado != null && Espacio.total ? Espacio.usado / Espacio.total : null;
+    el.replaceChildren(
+      h("p", { text: Espacio.usado != null ? "Usas " + mb(Espacio.usado) + (Espacio.total ? " de " + mb(Espacio.total) + " disponibles" : "") + " en este navegador." : "Este navegador no dice cuánto espacio usas." }),
+      pct != null ? barra(pct) : null,
+      h("p", { class: "nota", text: Espacio.persistente
+        ? "El navegador marcó tus obras como permanentes: no las borra aunque le falte espacio o dejes de abrir la app."
+        : "El navegador puede borrar tus obras si le falta espacio o si no abres la app en unos días (Safari en iPhone lo hace a los 7). Instala la app en la pantalla de inicio y exporta respaldos seguido." }),
+      Espacio.persistente ? null : h("div", { class: "acciones" }, h("button", { class: "btn", onclick: async () => { await Espacio.pide(); llena(); toast(Espacio.persistente ? "Listo: el navegador no borrará tus obras." : "El navegador no lo permitió todavía. Suele aceptarlo cuando instalas la app o la usas seguido.", !Espacio.persistente); }, text: "Pedir que no se borren" })));
+  };
+  Espacio.mide().then(llena);
+  return h("div", { class: "panel" }, h("div", { class: "cab" }, h("h2", { text: "Espacio en este navegador" })), el);
+}
 function vDatos() {
   const conXLSX = fn => async () => { try { const X = await cargaXLSX(); await fn(X); } catch (e) { toast(e.message, true); } };
   const modoTxt = { cuenta: "Tus obras se guardan en tu cuenta de Claude, solo tú las ves y siguen ahí aunque cierres la página. Si compartes la app, cada persona tiene sus propias obras.", local: "Tus obras se guardan en este navegador. Si borras los datos del sitio o cambias de equipo se pierden: exporta un respaldo de vez en cuando.", ninguno: "Este navegador no permite guardar. Exporta un respaldo antes de cerrar la página." }[Store.modo];
@@ -5836,7 +5964,9 @@ function vDatos() {
     h("div", { class: "datos-grid" },
       h("div", { class: "panel" }, h("div", { class: "cab" }, h("h2", { text: "Respaldo de esta obra" })), h("div", { class: "cuerpo" },
         h("p", { text: "Un archivo .json con el catálogo, auxiliares, tarjetas y parámetros de " + (S.obra.nombre || "la obra") + "." }),
-        h("div", { class: "acciones" }, h("button", { class: "btn primario", onclick: () => guardaArchivo("apu_" + nombreBase() + "_" + hoy() + ".json", respaldoJSON()), text: "Exportar respaldo" })))),
+        Store.modo === "local" ? h("p", { class: "nota", text: textoRespaldo(UI.obraId) }) : null,
+        h("div", { class: "acciones" }, h("button", { class: "btn primario", onclick: async () => { await guardaArchivo("apu_" + nombreBase() + "_" + hoy() + ".json", respaldoJSON()); if (UI.obraId) marcaRespaldo(UI.obraId); pinta(); }, text: "Exportar respaldo" })))),
+      Store.modo === "local" ? panelEspacio() : null,
       panelApariencia(),
       panelPDF(),
       panelMembrete(),
@@ -7071,6 +7201,7 @@ function vInicio() {
   { const ep = Object.values(S.conceptos).filter(c => c.extra && !c.extra.autorizado).length; if (ep) pend.push([ep + (ep === 1 ? " concepto extraordinario sin autorizar" : " conceptos extraordinarios sin autorizar"), "cambios"]); }
   { const viejos = Object.values(S.insumos).filter(i => { const d = diasDesde(i.actualizado); return d === null || d > DIAS_VIGENCIA; }).length; if (viejos && nCon) pend.push([viejos + " insumo(s) con precio de hace más de " + DIAS_VIGENCIA + " días", "cotizaciones"]); }
   if (nCon && !R.ests.length) pend.push(["Aún no hay estimaciones. Crea la primera cuando avance la obra.", "estimaciones"]);
+  if (Store.modo === "local" && nCon && UI.obraId) { const d = diasSinRespaldo(UI.obraId); if (d === null || d >= DIAS_RESPALDO) pend.push([(d === null ? "Esta obra solo está en este navegador. " : "Tu último respaldo es de hace " + d + " días. ") + "Exporta un respaldo por si se borra o cambias de equipo.", "datos"]); }
   const recientes = R.ests.slice().sort((a, b) => (Number(b.numero) || 0) - (Number(a.numero) || 0)).slice(0, 3);
   return h("div", { class: "inicio" },
     h("button", { class: "volver", onclick: () => ir("obras") }, icono("atras"), "Cambiar de obra"),
@@ -7167,7 +7298,7 @@ function descripcionObra(texto) {
 }
 const TEXTO_GUARDADO = {
   cuenta: ["Guardado en tu cuenta", "Tus cambios se guardan solos en tu cuenta de Claude. Si se va la señal, sigue trabajando: se guardan en este teléfono y se suben solos al volver la conexión."],
-  local: ["Guardado en este navegador", "Tus cambios se guardan en este navegador. Exporta un respaldo en Datos de vez en cuando."],
+  local: ["Guardado en este navegador", "Tus cambios se guardan en este navegador (no se sincronizan con otros equipos). Exporta un respaldo en Datos cada semana."],
   ninguno: ["Sin guardado automático", "Este navegador no permite guardar. Exporta un respaldo en Datos antes de cerrar."],
 };
 function estadoGuardado() {
@@ -8416,11 +8547,16 @@ setTimeout(async () => {
 }, 4000);
 
 window.addEventListener("beforeunload", () => { if (Store.t) { clearTimeout(Store.t); Store.vacia(); } });
+/* En el celular la app puede cerrarse sin aviso al pasar a otra: guarda en cuanto se oculta. */
+const guardaYa = () => { if (Store.t) { clearTimeout(Store.t); Store.t = null; Store.vacia(); } };
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") guardaYa(); });
+window.addEventListener("pagehide", guardaYa);
 (async function arranque() {
   const t = location.hash.slice(1);
   if (rutaValida(t)) UI.tab = t;
   pinta();
   await Store.init();
+  if (Store.migradas) toast("Tus obras se pasaron al almacenamiento grande del navegador (" + Store.migradas + (Store.migradas === 1 ? " obra" : " obras") + "). Ya caben muchas más fotos.");
   if (typeof window.claude?.use === "function") { try { descargas = await window.claude.use("downloads"); } catch { descargas = null; } }
   UI.cargado = true;
   pintaGuardado();
