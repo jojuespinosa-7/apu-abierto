@@ -1626,6 +1626,36 @@ select option, select optgroup { background-color: #FFFFFF; color: #09090B; }
 <main class="wrap" id="vista"></main>
 <div id="capa"></div>
 
+<script id="util">
+/* Utilidades sin DOM: fecha local, lectura de números escritos a mano y orden natural. */
+/* Fecha de hoy (AAAA-MM-DD) con la hora del teléfono o la computadora, no la de Greenwich. */
+function fechaLocal(d = new Date()) { const p = n => String(n).padStart(2, "0"); return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()); }
+/* Lee un número como lo escribe la gente: «1,234.50», «45,5», «0,75», «$ 1 500», «1.234,5».
+   Una sola coma seguida de 1, 2 o 4+ dígitos es punto decimal («45,5» = 45.5).
+   Una coma seguida de exactamente 3 dígitos es separador de miles («1,500» = 1500), salvo «0,500» = 0.5.
+   Regresa null si está vacío y NaN si no es un número. */
+function leeNumero(v) {
+  if (v === "" || v === null || v === undefined) return null;
+  if (typeof v === "number") return Number.isFinite(v) ? v : NaN;
+  let s = String(v).replace(/[$%\s ]/g, "");
+  if (s === "") return null;
+  const coma = s.lastIndexOf(","), punto = s.lastIndexOf(".");
+  if (coma >= 0 && punto >= 0) s = coma > punto ? s.replace(/\./g, "").replace(",", ".") : s.replace(/,/g, "");
+  else if (coma >= 0) {
+    const partes = s.split(",");
+    const miles = partes.length > 2 ? partes.slice(1).every(x => x.length === 3) : partes[1].length === 3 && /^[-+]?[1-9]\d{0,2}$/.test(partes[0]);
+    s = miles ? partes.join("") : partes.length === 2 ? partes[0] + "." + partes[1] : "x";
+  }
+  if (!/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(s)) return NaN;
+  const n = Number(s);
+  return Number.isFinite(n) ? n : NaN;
+}
+const natural = (a, b) => String(a ?? "").localeCompare(String(b ?? ""), "es", { numeric: true });
+const ordenClave = (a, b) => natural(a.clave, b.clave);
+const ordenConcepto = (a, b) => natural(a.partida, b.partida) || natural(a.clave, b.clave);
+if (typeof module !== "undefined") module.exports = { fechaLocal, leeNumero, natural, ordenClave, ordenConcepto };
+</script>
+
 <script id="motor">
 /* Motor de cálculo de precios unitarios. Sin dependencias del DOM.
    Componentes de una tarjeta o auxiliar:
@@ -2482,9 +2512,10 @@ const PDFT = (() => {
     const res = calc.resumen;
     const renglones = [
       ["Importe de esta estimación", res.importe, true],
+      res.amortizacion ? [`Amortización de anticipo ${pctTxt(res.anticipoPct, 2)}`, -res.amortizacion] : null,
+      res.amortizacion ? ["Subtotal", res.subtotal, true] : null,
       [`IVA ${pctTxt(res.ivaPct, 0)}`, res.iva],
       ["Total con IVA", res.total, true],
-      res.amortizacion ? [`Amortización de anticipo ${pctTxt(res.anticipoPct, 2)}`, -res.amortizacion] : null,
       res.retencion ? [`Retención ${pctTxt(res.retencionPct, 2)} (sobre importe sin IVA)`, -res.retencion] : null,
       ["Importe neto a pagar", res.neto, true],
     ].filter(Boolean);
@@ -2941,6 +2972,76 @@ function parseSerieINEGI(texto) {
 }
 /* Índice de un mes; si no está publicado todavía, regresa null (no se inventa). */
 const indiceDelMes = (serie, mes) => (serie && mes && Number(serie[mes]) > 0 ? Number(serie[mes]) : null);
+/* ------------------------------ Estimaciones ---------------------------- */
+/* PU con el que se paga un concepto en una estimación: el que quedó fijo al capturarla.
+   Si la estimación todavía no tiene PU fijo para ese concepto, se usa el actual. */
+function puDeEstimacion(est, conId, puActual) { const v = Number(est?.pus?.[conId]); return est?.pus && conId in est.pus && Number.isFinite(v) ? v : puActual; }
+/* Fija el PU actual de cada concepto con cantidad que aún no tenga uno. Así, cambiar después un precio
+   de insumo o un sobrecosto no cambia lo que ya se estimó. Regresa cuántos fijó. */
+function congelaPUs(est, puActualDe) {
+  let n = 0;
+  for (const [id, q] of Object.entries(est?.cantidades || {})) {
+    if (!Number(q) || (est.pus && id in est.pus)) continue;
+    const pu = puActualDe(id);
+    if (!Number.isFinite(pu)) continue;
+    (est.pus = est.pus || {})[id] = pu; n++;
+  }
+  return n;
+}
+/* Estimación completa: renglones, importe y carátula.
+   Carátula: importe − amortización del anticipo = subtotal; IVA sobre el subtotal (el anticipo ya pagó su IVA);
+   retenciones sobre el importe sin IVA; neto = subtotal + IVA − retenciones.
+   La amortización es importe × % de anticipo, sin pasar del saldo del anticipo (% × monto contratado);
+   cuando la obra queda estimada completa se amortiza todo el saldo. */
+function calculaEstimacionDe(S, est, M) {
+  M = M || crearMotor(S);
+  const o = Object.assign({}, OBRA_DEFAULT, S.obra);
+  const ests = Object.values(S.estimaciones || {}).sort((a, b) => a.numero - b.numero);
+  const previas = ests.filter(e => e.numero < est.numero);
+  const cons = Object.values(S.conceptos || {}).sort(ordenConcepto);
+  const pus = new Map();
+  for (const con of cons) { let pu = 0; try { pu = M.tarjeta(con).pu; } catch {} pus.set(con.id, pu); }
+  const importeDe = (q, pu) => M.importe({ cantidadObra: q }, pu);
+  const importeEst = e => {
+    let t = 0;
+    for (const [id, q] of Object.entries(e.cantidades || {})) {
+      if (!pus.has(id) && !(e.pus && id in e.pus)) continue;
+      t += importeDe(Number(q) || 0, puDeEstimacion(e, id, pus.get(id) || 0));
+    }
+    return t;
+  };
+  const contratadoTotal = M.totalPresupuesto();
+  const pctAnt = Number(o.anticipo) || 0, pctIva = Number(o.iva ?? 0.16) || 0, pctRet = Number(o.retencion) || 0;
+  const anticipoTotal = redondea2(contratadoTotal * pctAnt);
+  /* amortización de una estimación dado lo ya amortizado y lo estimado antes */
+  const amortiza = (imp, amortAntes, estimadoAntes) => {
+    if (!(pctAnt > 0) || !(imp > 0)) return 0;
+    const saldo = Math.max(0, anticipoTotal - amortAntes);
+    const completa = contratadoTotal > 0 && estimadoAntes + imp >= contratadoTotal - 0.005;
+    return Math.min(saldo, completa ? saldo : redondea2(imp * pctAnt));
+  };
+  let estimadoAnterior = 0, amortizadoAnterior = 0;
+  for (const e of previas) { const imp = importeEst(e); amortizadoAnterior += amortiza(imp, amortizadoAnterior, estimadoAnterior); estimadoAnterior += imp; }
+  let puCambiados = 0;
+  const filas = cons.map(con => {
+    const puActual = pus.get(con.id), pu = puDeEstimacion(est, con.id, puActual), contratado = Number(con.cantidadObra) || 0;
+    const anterior = previas.reduce((a, e) => a + (Number(e.cantidades?.[con.id]) || 0), 0);
+    const actual = Number(est.cantidades?.[con.id]) || 0;
+    const acumulado = anterior + actual;
+    if (actual && Math.abs(pu - puActual) > 0.005) puCambiados++;
+    return { con, pu, puActual, contratado, anterior, actual, acumulado, porEjecutar: contratado - acumulado, importe: importeDe(actual, pu), excede: acumulado > contratado + 1e-9 };
+  });
+  const importe = filas.reduce((a, f) => a + f.importe, 0);
+  const amortizacion = amortiza(importe, amortizadoAnterior, estimadoAnterior);
+  const subtotal = importe - amortizacion;
+  const iva = redondea2(subtotal * pctIva);
+  const retencion = redondea2(importe * pctRet);
+  return {
+    filas, hayPartidas: cons.some(c => c.partida), contratado: contratadoTotal, estimadoAnterior, estimadoAcumulado: estimadoAnterior + importe, puCambiados,
+    anticipo: { total: anticipoTotal, amortizadoAnterior, amortizadoAcumulado: amortizadoAnterior + amortizacion, saldo: anticipoTotal - amortizadoAnterior - amortizacion },
+    resumen: { importe, anticipoPct: pctAnt, amortizacion, subtotal, ivaPct: pctIva, iva, total: subtotal + iva, retencionPct: pctRet, retencion, neto: subtotal + iva - retencion },
+  };
+}
 if (typeof module !== "undefined") module.exports = { mesDeTexto, parseSerieINEGI, indiceDelMes, fechaUTC, fechaTxt, semanaDe, repartoLineal, calculaPrograma, realPorSemana, semanaCorte, aplicaCambio, resumenCambios, factorIndice, costoPorGrupo, ajusteEscalatoria };
 </script>
 
@@ -2949,7 +3050,7 @@ if (typeof module !== "undefined") module.exports = { mesDeTexto, parseSerieINEG
    Cada revisión regresa { id, nivel: "error" | "aviso", titulo, ayuda, items: [{ texto, ir: { tab, con?, ins?, est? } }] }.
    Solo se regresan las que encontraron algo; `ok` lista los títulos de las que pasaron. */
 function revisaObra(S, crearMotor, opc = {}) {
-  const hoyTxt = opc.hoy || new Date().toISOString().slice(0, 10);
+  const hoyTxt = opc.hoy || fechaLocal();
   const diasVigencia = opc.diasVigencia ?? 90;
   const evaluaRef = opc.evaluaRef || null;
   const M = crearMotor(S);
@@ -2977,6 +3078,22 @@ function revisaObra(S, crearMotor, opc = {}) {
     cons.filter(c => errores.has(c.id)).map(c => ({ texto: nombre(c) + ": " + errores.get(c.id), ir: aCon(c) })));
   agrega("sin-precio", "error", "Conceptos con precio unitario en cero", "Les faltan insumos o sus insumos no tienen precio.",
     cons.filter(c => !errores.has(c.id) && !(tarjetas.get(c.id)?.pu > 0) && !(c.extra && !c.extra.autorizado)).map(c => ({ texto: nombre(c) + ((c.comps || []).length ? "" : " (tarjeta vacía)"), ir: aCon(c) })));
+  /* herramienta menor o equipo de seguridad cobrados en Parámetros y otra vez como renglón de la tarjeta o del auxiliar */
+  const dobles = [];
+  const globalHM = Number(S.obra?.herramientaMenor) > 0, globalES = Number(S.obra?.equipoSeguridad) > 0;
+  if (globalHM || globalES) {
+    const revisa = (it, ir) => {
+      for (const x of it.comps || []) {
+        if (x.tipo !== "p" || !(Number(x.cantidad) > 0)) continue;
+        const t = String((x.clave || "") + " " + (x.descripcion || "")).normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+        const que = globalHM && /herramienta|%mo-hm/.test(t) ? "herramienta menor" : globalES && /seguridad|%mo-es/.test(t) ? "equipo de seguridad" : null;
+        if (que) dobles.push({ texto: `${it.clave}: ${x.descripcion || x.clave} (${+(x.cantidad * 100).toFixed(2)} %) se suma a la ${que} de Parámetros`, ir });
+      }
+    };
+    for (const c of cons) revisa(c, aCon(c));
+    for (const a of Object.values(S.auxiliares || {})) revisa(a, { tab: "auxiliares" });
+  }
+  agrega("pct-doble", "error", "Herramienta menor o seguridad cobradas dos veces", "Ya se cobran en Parámetros sobre la mano de obra de todas las tarjetas. Quita el renglón de la tarjeta o pon 0 % en Parámetros.", dobles);
   agrega("insumo-cero", "error", "Insumos en $0 que sí se usan", "Cualquier tarjeta que los lleve sale más barata de lo real.",
     [...usadas].map(id => S.insumos?.[id]).filter(i => i && !(Number(i.precio) > 0)).map(i => ({ texto: i.clave + " · " + i.descripcion, ir: { tab: "insumos", ins: i.id } })));
   const porClave = new Map();
@@ -3071,7 +3188,7 @@ function datosEjemplo() {
     ["EXC-01", "Excavación a mano en material tipo II, de 0.00 a 2.00 m de profundidad; incluye afine de taludes y fondo.", "m3", 60,
       [["CUA-03", null, 3.5]]],
   ];
-  const hoy = new Date().toISOString().slice(0, 10);
+  const hoy = fechaLocal();
   const S = { obra: Object.assign({}, OBRA_DEFAULT, { nombre: "Obra de ejemplo", descripcion: "Losa, muro de block y excavación con precios ilustrativos para conocer la app. No usar para cotizar.", fecha: hoy }), insumos: {}, auxiliares: {}, conceptos: {} };
   const porClave = {};
   ins.forEach(([clave, descripcion, unidad, tipo, precio], i) => {
@@ -3300,6 +3417,7 @@ const Store = {
   /* Guarda un elemento del catálogo (insumo, auxiliar o concepto) de la obra abierta. */
   pon(col, obj) {
     this.metaSucia = true;
+    if (col === "estimaciones" && obj && typeof congelaPUs === "function") congelaPUs(obj, puActualDe());
     if (col === "insumos" && obj?.tipo === "MO" && typeof sincronizaOperador === "function") {
       const n = sincronizaOperador(S, obj, o => this.pon("insumos", o));
       if (n) setTimeout(() => toast("Costo horario actualizado en " + n + (n === 1 ? " equipo" : " equipos") + " que usan a " + obj.clave), 0);
@@ -3385,13 +3503,10 @@ const fmtCant = new Intl.NumberFormat("es-MX", { minimumFractionDigits: 4, maxim
 const fmtCant2 = new Intl.NumberFormat("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const $$ = x => fmtMoneda.format(x || 0);
 const pct = (x, d = 4) => ((x || 0) * 100).toFixed(d) + " %";
-const num = v => { if (v === "" || v === null || v === undefined) return null; const n = Number(String(v).replace(/[$,\s%]/g, "")); return Number.isFinite(n) ? n : NaN; };
-const hoy = () => new Date().toISOString().slice(0, 10);
+const num = leeNumero;
+const hoy = () => fechaLocal();
 const nuevoId = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const norm = t => String(t ?? "").normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
-const natural = (a, b) => String(a ?? "").localeCompare(String(b ?? ""), "es", { numeric: true });
-const ordenClave = (a, b) => natural(a.clave, b.clave);
-const ordenConcepto = (a, b) => natural(a.partida, b.partida) || natural(a.clave, b.clave);
 
 /* accion (opcional): { texto, fn } agrega un botón al aviso, por ejemplo «Deshacer».
    Avisos apilados al estilo de Sonner: se enciman, se abren al pasar el cursor,
@@ -3645,6 +3760,7 @@ function pinta() {
   pintaFab();
   const v = $("#vista");
   v.dataset.vista = UI.tab;
+  if (UI.cargado && !UI.abriendo) fijaPUsPendientes();
   if (!UI.cargado || UI.abriendo) { v.replaceChildren(h("p", { class: "muted", text: UI.abriendo ? "Abriendo la obra…" : "Cargando tus obras…" })); return; }
   const vistas = { obras: vObras, inicio: vInicio, importar: vImportar, presupuesto: vPresupuesto, tarjetas: vTarjetas, auxiliares: vAuxiliares, insumos: vInsumos, manoobra: vManoObra, explosion: vExplosion, referencia: vReferencia, factores: vFactores, estimaciones: vEstimaciones, revision: vRevision, programa: vPrograma, cambios: vCambios, soporte: vSoporte, escalatorias: vEscalatorias, cotizaciones: vCotizaciones, plantillas: vPlantillas, inventario: vInventario, parametros: vParametros, datos: vDatos };
   try {
@@ -3834,7 +3950,14 @@ function compNuevo(o) {
   const porRend = (o.tipo === "i" && (it.tipo === "MO" || it.tipo === "EQ")) || (o.tipo === "a" && it.tipo === "CUADRILLA");
   return { tipo: o.tipo, ref: o.ref, cantidad: porRend ? null : 1, rendimiento: porRend ? 1 : null };
 }
-const compPct = () => ({ tipo: "p", clave: "%MO-HM", descripcion: "Herramienta menor", unidad: "%MO", seccion: "EQ", cantidad: 0.03 });
+/* Renglón de % de mano de obra. Si la obra ya cobra herramienta menor en Parámetros, no se propone otra vez
+   (se cobraría dos veces): queda un porcentaje genérico para que el usuario escriba cuál es. */
+const compPct = () => {
+  const hm = Number(S.obra?.herramientaMenor) || 0;
+  if (!hm) return { tipo: "p", clave: "%MO-HM", descripcion: "Herramienta menor", unidad: "%MO", seccion: "EQ", cantidad: 0.03 };
+  setTimeout(() => toast(`La herramienta menor ya se cobra en Parámetros (${pct(hm, 2)}) en todas las tarjetas. Escribe qué es este porcentaje y cuánto vale.`), 0);
+  return { tipo: "p", clave: "%MO", descripcion: "Porcentaje de mano de obra (escribe cuál)", unidad: "%MO", seccion: "EQ", cantidad: 0 };
+};
 function celdasCantidad(c, guardar) {
   if (c.tipo === "p") {
     return [h("td", { class: "n rend muted", text: "%MO" }),
@@ -3988,6 +4111,8 @@ function editorTarjeta(con, M) {
         h("button", { class: "btn", onclick: () => compartirFicha("tarjeta", con), text: "Compartir por WhatsApp" }),
         h("button", { class: "btn", onclick: () => nuevoConcepto(con), text: "Duplicar concepto" }),
         h("button", { class: "btn peligro", onclick: async () => {
+          const conAvance = estimacionesOrdenadas().filter(e => Number(e.cantidades?.[con.id]) > 0).map(e => e.numero);
+          if (conAvance.length) { toast(`No se puede borrar: ${con.clave} ya tiene avance en ${conAvance.length === 1 ? "la estimación " : "las estimaciones "}${conAvance.join(", ")}. Para quitarlo del contrato registra una deductiva en Cambios al contrato.`, true); return; }
           if (!(await confirmar("¿Eliminar " + con.clave + "?", "Se borrará la tarjeta y su renglón del presupuesto.", "Eliminar"))) return;
           const d = marcaDeshacer(); delete S.conceptos[con.id]; Store.quita("conceptos", con.id); UI.selCon = null; UI.tarjetaAbierta = false; toast("Concepto eliminado", false, d); pinta();
         }, text: "Eliminar concepto" }))));
@@ -4255,6 +4380,9 @@ function vCatalogoIns(esMO) {
     onchange: e => { const v = num(e.target.value); if (v === null || Number.isNaN(v) || v < 0) { toast("Precio inválido", true); e.target.value = Number(i.precio).toFixed(2); return; } const d = marcaDeshacer(); i.precio = v; i.actualizado = hoy(); Store.pon("insumos", i); toast(i.clave + ": precio actualizado", false, d); refresca(); } });
   const editar = i => { UI.editIns = i.id; pinta(); window.scrollTo(0, 0); $("#ins-desc")?.focus(); };
   const borrar = async (i, usos) => {
+    /* también cuenta como uso: operar una máquina (costo horario) o ser la base de sus horas en espera o reserva */
+    const ligados = Object.values(S.insumos).filter(x => x.id !== i.id && (x.ch?.operador === i.id || x.chDe === i.id));
+    if (ligados.length) { toast("No se puede borrar: " + (i.tipo === "MO" ? "opera " : "de él salen ") + ligados.slice(0, 5).map(x => x.clave).join(", ") + (ligados.length > 5 ? "…" : ""), true); return; }
     if (usos.length) { toast("No se puede borrar: lo usan " + usos.slice(0, 5).map(u => u.it.clave).join(", ") + (usos.length > 5 ? "…" : ""), true); return; }
     if (!(await confirmar("¿Eliminar " + i.clave + "?", i.descripcion, "Eliminar"))) return;
     const d = marcaDeshacer(); delete S.insumos[i.id]; Store.quita("insumos", i.id); if (UI.editIns === i.id) UI.editIns = null; toast(esMO ? "Mano de obra eliminada" : "Insumo eliminado", false, d); pinta();
@@ -5233,31 +5361,21 @@ function avancePorConcepto(hasta) {
   for (const e of ests) for (const [id, q] of Object.entries(e.cantidades || {})) acum[id] = (acum[id] || 0) + (Number(q) || 0);
   return acum;
 }
-function calculaEstimacion(est) {
-  const M = crearMotor(S), o = S.obra;
-  const previas = estimacionesOrdenadas().filter(e => e.numero < est.numero);
-  const cons = Object.values(S.conceptos).sort(ordenConcepto);
-  const pus = new Map();
-  for (const con of cons) { let pu = 0; try { pu = M.tarjeta(con).pu; } catch {} pus.set(con.id, pu); }
-  const importeDe = (q, pu) => M.importe({ cantidadObra: q }, pu);
-  let estimadoAnterior = 0;
-  for (const e of previas) for (const [id, q] of Object.entries(e.cantidades || {})) if (pus.has(id)) estimadoAnterior += importeDe(Number(q) || 0, pus.get(id));
-  const filas = cons.map(con => {
-    const pu = pus.get(con.id), contratado = Number(con.cantidadObra) || 0;
-    const anterior = previas.reduce((a, e) => a + (Number(e.cantidades?.[con.id]) || 0), 0);
-    const actual = Number(est.cantidades?.[con.id]) || 0;
-    const acumulado = anterior + actual;
-    return { con, pu, contratado, anterior, actual, acumulado, porEjecutar: contratado - acumulado, importe: importeDe(actual, pu), excede: acumulado > contratado + 1e-9 };
-  });
-  const importe = filas.reduce((a, f) => a + f.importe, 0);
-  const iva = redondea2(importe * (o.iva ?? 0.16));
-  const amortizacion = redondea2(importe * (o.anticipo || 0));
-  const retencion = redondea2(importe * (o.retencion || 0));
-  const contratadoTotal = M.totalPresupuesto();
-  return {
-    filas, hayPartidas: cons.some(c => c.partida), contratado: contratadoTotal, estimadoAnterior, estimadoAcumulado: estimadoAnterior + importe,
-    resumen: { importe, ivaPct: o.iva ?? 0.16, iva, total: importe + iva, anticipoPct: o.anticipo || 0, amortizacion, retencionPct: o.retencion || 0, retencion, neto: importe + iva - amortizacion - retencion },
-  };
+function calculaEstimacion(est) { return calculaEstimacionDe(S, est); }
+/* PU actual de un concepto de la obra abierta (para fijarlo en una estimación). */
+function puActualDe(M) {
+  M = M || crearMotor(S);
+  return id => { const c = S.conceptos?.[id]; if (!c) return NaN; try { return M.tarjeta(c).pu; } catch { return NaN; } };
+}
+/* Una vez por obra abierta: las estimaciones hechas antes de que existiera el PU fijo lo reciben con los PU de hoy. */
+const obrasRevisadasPU = new WeakSet();
+function fijaPUsPendientes() {
+  if (!S || !UI.obraId || obrasRevisadasPU.has(S)) return;
+  obrasRevisadasPU.add(S);
+  const pu = puActualDe();
+  let n = 0;
+  for (const e of Object.values(S.estimaciones || {})) if (congelaPUs(e, pu)) { Store.pon("estimaciones", e); n++; }
+  if (n) setTimeout(() => toast(`Fijé el precio unitario de ${n === 1 ? "1 estimación" : n + " estimaciones"} con los PU de hoy. Desde ahora, cambiar un precio ya no cambia lo estimado.`), 0);
 }
 function nuevaEstimacion() {
   const ests = estimacionesOrdenadas();
@@ -5294,7 +5412,7 @@ function importeEstimaciones(M) {
       const con = S.conceptos[id];
       if (!con) continue;
       let pu = 0; try { pu = M.tarjeta(con).pu; } catch {}
-      imp += M.importe({ cantidadObra: Number(q) || 0 }, pu);
+      imp += M.importe({ cantidadObra: Number(q) || 0 }, puDeEstimacion(e, id, pu));
     }
     acumulado += imp;
     return { e, imp, acumulado };
@@ -5505,12 +5623,21 @@ function editorEstimacion(est, ctx) {
           campo("est-notas", "Notas", "notas")),
         h("div", { class: "caratula2" },
           h("div", { class: "fuerte" }, h("span", { text: "Importe de esta estimación" }), T.importe),
-          h("div", null, h("span", { text: `IVA ${((r.ivaPct ?? 0.16) * 100).toFixed(0)} %` }), T.iva),
-          T.filaAmort, T.filaRet,
+          T.filaAmort,
+          h("div", null, h("span", { text: `IVA ${((r.ivaPct ?? 0.16) * 100).toFixed(0)} %` + (r.anticipoPct ? " sobre importe − amort." : "") }), T.iva),
+          T.filaRet,
           h("div", { class: "neto" }, h("span", { text: "Neto a pagar" }), T.neto),
           h("div", { class: "nota" }, h("span", { text: "Acumulado con esta estimación" }), T.acum),
           T.avance,
-          h("button", { class: "enlace", onclick: () => ir("parametros"), text: "Cambiar IVA, anticipo o retenciones" }))))),
+          h("button", { class: "enlace", onclick: () => ir("parametros"), text: "Cambiar IVA, anticipo o retenciones" }),
+          c.puCambiados ? h("p", { class: "nota" },
+            `${c.puCambiados === 1 ? "1 concepto se paga" : c.puCambiados + " conceptos se pagan"} con el PU que tenía al capturarse; hoy su tarjeta da otro. `,
+            h("button", { class: "enlace", onclick: async () => {
+              if (!(await confirmar("¿Usar los PU de hoy en la estimación " + est.numero + "?", "Cambia el importe de esta estimación. Hazlo solo si todavía no la presentas.", "Usar PU de hoy"))) return;
+              est.pus = est.pus || {};
+              for (const f of c.filas) if (f.actual) est.pus[f.con.id] = f.puActual;
+              guardaEst(); toast("Estimación " + est.numero + ": PU actualizados"); pinta();
+            }, text: "Usar los PU de hoy" })) : null)))),
     h("div", { class: "est-barra" },
       h("div", { class: "segmento", role: "group", "aria-label": "Capturar por" },
         h("button", { "aria-pressed": modo() === "cantidad" ? "true" : "false", onclick: () => { UI.modoEst = "cantidad"; repintaConservandoFoco(); }, text: "Por cantidad" }),
@@ -5540,8 +5667,8 @@ function exportaEstimacion(XLSX, est, c) {
   const filas = [["ESTIMACIÓN No. " + est.numero, S.obra.nombre || ""], ["Periodo", `${est.inicio || ""} a ${est.fin || ""}`], ["Fecha", est.fecha || ""], [],
     ["Partida", "Clave", "Concepto", "Unidad", "Contratado", "P.U.", "Anterior", "Esta estimación", "Acumulado", "% avance", "Por ejecutar", "Importe"],
     ...c.filas.map(f => [f.con.partida || "", f.con.clave, f.con.descripcion, f.con.unidad, f.contratado, f.pu, f.anterior, f.actual, f.acumulado, f.contratado ? f.acumulado / f.contratado : null, f.porEjecutar, f.importe]),
-    [], ["", "", "", "", "", "", "", "", "", "", "Importe", r.importe], ["", "", "", "", "", "", "", "", "", "", "IVA", r.iva],
-    ["", "", "", "", "", "", "", "", "", "", "Amortización anticipo", -r.amortizacion], ["", "", "", "", "", "", "", "", "", "", "Retenciones", -r.retencion], ["", "", "", "", "", "", "", "", "", "", "Neto a pagar", r.neto]];
+    [], ["", "", "", "", "", "", "", "", "", "", "Importe", r.importe], ["", "", "", "", "", "", "", "", "", "", "Amortización anticipo", -r.amortizacion],
+    ["", "", "", "", "", "", "", "", "", "", "IVA (sobre importe − amortización)", r.iva], ["", "", "", "", "", "", "", "", "", "", "Retenciones", -r.retencion], ["", "", "", "", "", "", "", "", "", "", "Neto a pagar", r.neto]];
   XLSX.utils.book_append_sheet(wb, hojaDesde(XLSX, filas, [10, 16, 60, 8, 12, 12, 12, 14, 12, 10, 12, 16]), "Estimacion " + est.numero);
   return wb;
 }
@@ -5655,9 +5782,10 @@ async function armaPlantillaEstimacion(ExcelJS, D, modo, est) {
   const o = S.obra;
   const caratula = [
     ["Importe de esta estimación", { formula: `SUM(${rango("K")})` }, null, true],
-    ["IVA", null, o.iva ?? 0.16, false, "iva"],
-    ["Total con IVA", null, null, true, "total"],
     ["Amortización de anticipo", null, o.anticipo || 0, false, "amort"],
+    ["Subtotal", null, null, true, "sub"],
+    ["IVA (sobre el subtotal)", null, o.iva ?? 0.16, false, "iva"],
+    ["Total con IVA", null, null, true, "total"],
     ["Retenciones (sobre importe sin IVA)", null, o.retencion || 0, false, "ret"],
     ["IMPORTE NETO A PAGAR", null, null, true, "neto"],
   ];
@@ -5669,11 +5797,13 @@ async function armaPlantillaEstimacion(ExcelJS, D, modo, est) {
     if (pct !== null) pon("J" + rr, pct, { fmt: PCT, fill: CAPTURA, borde: caja, align: { horizontal: "center" } });
     const fx = {
       imp: v,
-      iva: { formula: `ROUND(K${fila.imp}*N(J${fila.iva}),2)` },
-      total: { formula: `K${fila.imp}+K${fila.iva}` },
-      amort: { formula: `-ROUND(K${fila.imp}*N(J${fila.amort}),2)` },
+      /* con la estimación capturada se usa la amortización de la app, que no pasa del saldo del anticipo */
+      amort: modo === "actual" ? -calculaEstimacion(est).resumen.amortizacion : { formula: `-ROUND(K${fila.imp}*N(J${fila.amort}),2)` },
+      sub: { formula: `K${fila.imp}+K${fila.amort}` },
+      iva: { formula: `ROUND(K${fila.sub}*N(J${fila.iva}),2)` },
+      total: { formula: `K${fila.sub}+K${fila.iva}` },
       ret: { formula: `-ROUND(K${fila.imp}*N(J${fila.ret}),2)` },
-      neto: { formula: `K${fila.total}+K${fila.amort}+K${fila.ret}` },
+      neto: { formula: `K${fila.total}+K${fila.ret}` },
     }[k || "imp"];
     pon("K" + rr, fx, { fmt: MON, font: { bold: negrita, size: k === "neto" ? 10 : 9 }, borde: k === "neto" ? { top: { style: "medium", color: { argb: TINTA } }, bottom: { style: "double", color: { argb: TINTA } } } : { bottom: fino } });
   }
@@ -6410,7 +6540,7 @@ function resumenObra() {
     const q = Number(con.cantidadObra) || 0;
     if (!q) sinCantidad++;
     total += M.importe(con, pu);
-    ejecutado += ests.reduce((a, e) => a + (Number(e.cantidades?.[con.id]) || 0), 0) * pu;
+    ejecutado += ests.reduce((a, e) => a + (Number(e.cantidades?.[con.id]) || 0) * puDeEstimacion(e, con.id, pu), 0);
   }
   return { total, ejecutado, avance: total > 0 ? ejecutado / total : 0, sinCantidad, ests };
 }
@@ -7003,7 +7133,6 @@ function textoMed(r, unidad) {
   return (r.loc ? r.loc + ": " : "") + (fs.length ? fs.join(" × ") + " = " : "") + d2(parcialMed(r)) + (unidad ? " " + unidad : "");
 }
 /* ---------- Fotos: reducción, sello de fecha y marca de agua técnica ---------- */
-const fechaLocal = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const horaLocal = d => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 function ubicacionGPS() {
   return new Promise(res => {
