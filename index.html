@@ -5686,161 +5686,160 @@ function firmasObra() {
 function medidasImagen(src) {
   return new Promise(res => { const im = new Image(); im.onload = () => res({ w: im.naturalWidth || 1, h: im.naturalHeight || 1 }); im.onerror = () => res(null); im.src = src; });
 }
-/* Arma el libro. modo: "actual" (con lo capturado en est) | "siguiente" (en blanco tras la última) | "libre" (sin catálogo). */
 async function armaPlantillaEstimacion(ExcelJS, D, modo, est) {
+  /* Mismo formato que el PDF de estimación (PDFT.estimacionPDF): membrete beige, tabla, carátula y firmas. */
   const wb = new ExcelJS.Workbook();
   wb.creator = "APU Abierto"; wb.created = new Date();
+  const pie = String(D.pie || "").replace(/&/g, "&&");
   const ws = wb.addWorksheet("Estimación", {
-    views: [{ state: "frozen", ySplit: 10, showGridLines: false }],
-    pageSetup: { paperSize: 1, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, horizontalCentered: true, printTitlesRow: "10:10",
-      margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.6, header: 0.2, footer: 0.25 } },
-    headerFooter: { oddFooter: "&L&8" + (D.pie || "").replace(/&/g, "&&") + "&C&8Página &P de &N&R&8Calculado con APU Abierto" },
+    views: [{ showGridLines: false }],
+    pageSetup: { paperSize: 1, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, horizontalCentered: true,
+      margins: { left: 0.39, right: 0.39, top: 0.6, bottom: 0.6, header: 0.3, footer: 0.25 } },
+    headerFooter: { oddHeader: '&R&"Arial"&6PÁGINA &P DE &N', oddFooter: '&C&"Arial"&7' + pie + '&R&"Arial"&5&K6E6E6ECalculado con APU Abierto · Herramienta libre de ingeniería de costos' },
   });
-  ws.columns = [14, 48, 8, 12, 13, 12, 13, 12, 9, 12, 16].map(width => ({ width }));
-  const FUENTE = "Arial", TINTA = "FF09090B", GRIS = "FF52525B", LINEA = "FFA1A1AA", NARANJA = "FFF97316", CAPTURA = "FFFFF7ED", CABEZA = "FFF4F4F5";
+  ws.columns = [12, 50, 6, 10, 11, 10, 11, 10, 8, 10, 12].map(width => ({ width }));
+  const BEIGE = "FFEEECE1", NEGRO = "FF000000", GRISL = "FF969696";
   const fill = c => ({ type: "pattern", pattern: "solid", fgColor: { argb: c } });
-  const fino = { style: "thin", color: { argb: LINEA } };
-  const caja = { top: fino, left: fino, bottom: fino, right: fino };
-  const MON = '"$"#,##0.00;-"$"#,##0.00;"—"', CANT = '#,##0.000;-#,##0.000;"—"', PCT = '0.00%';
-  const pon = (ref, valor, est = {}) => { const c = ws.getCell(ref); c.value = valor; c.font = Object.assign({ name: FUENTE, size: 9, color: { argb: TINTA } }, est.font); if (est.fill) c.fill = fill(est.fill); if (est.fmt) c.numFmt = est.fmt; c.alignment = Object.assign({ vertical: "middle", wrapText: true }, est.align); if (est.borde) c.border = est.borde; return c; };
-  const une = (rango, valor, est) => { ws.mergeCells(rango); return pon(rango.split(":")[0], valor, est); };
+  const gris = { style: "thin", color: { argb: GRISL } };
+  const rejilla = { top: gris, left: gris, bottom: gris, right: gris };
+  const MON = '"$"#,##0.00;-"$"#,##0.00', CANT = "#,##0.000", PCT = "0.00%";
+  const pon = (ref, valor, e = {}) => {
+    const c = ws.getCell(ref); c.value = valor;
+    c.font = Object.assign({ name: "Arial", size: 7, color: { argb: NEGRO } }, e.font);
+    if (e.fill) c.fill = fill(e.fill); if (e.fmt) c.numFmt = e.fmt; if (e.borde) c.border = e.borde;
+    c.alignment = Object.assign({ vertical: "middle", wrapText: false }, e.align); return c;
+  };
+  const une = (rango, valor, e) => { ws.mergeCells(rango); return pon(rango.split(":")[0], valor, e); };
+  const linea = (fila, estilo = "thin", lado = "bottom") => { for (let c = 1; c <= 11; c++) { const cel = ws.getCell(fila, c); cel.border = Object.assign({}, cel.border, { [lado]: { style: estilo, color: { argb: NEGRO } } }); } };
+  const fechaMX = f => { const m = String(f || "").match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? `${m[3]}/${m[2]}/${m[1]}` : "__/__/____"; };
 
-  // ---------- membrete ----------
-  const conLogo = !!D.logo;
-  const c0 = conLogo ? "C" : "A";
-  [30, 18, 30, 18].forEach((ht, i) => ws.getRow(i + 1).height = ht);
-  une(`${c0}1:K1`, (D.empresa || "NOMBRE DE LA EMPRESA").toUpperCase(), { font: { size: 15, bold: true }, align: { horizontal: "left" } });
-  une(`${c0}2:K2`, D.cliente ? "Contratante: " + D.cliente : "Contratante:", { font: { size: 10, color: { argb: GRIS } } });
-  une(`${c0}3:K3`, "OBRA: " + (D.obra || "").toUpperCase(), { font: { size: 10, bold: true } });
-  une(`${c0}4:G4`, "CONTRATO No.: " + (D.contrato || ""), { font: { size: 9, color: { argb: GRIS } } });
-  une("H4:K4", "UBICACIÓN: " + (D.ubicacion || ""), { font: { size: 9, color: { argb: GRIS } } });
-  for (let col = 1; col <= 11; col++) ws.getCell(4, col).border = { bottom: { style: "medium", color: { argb: NARANJA } } };
-  if (conLogo) {
-    ws.mergeCells("A1:B4");
+  // ---------- membrete (como el PDF) ----------
+  [17, 35, 17, 8].forEach((ht, i) => ws.getRow(i + 1).height = ht);
+  une("A1:K1", D.empresa || "", { font: { bold: true, size: 11.5 }, fill: BEIGE, align: { horizontal: "center" } });
+  linea(1, "thin", "top"); linea(1); linea(2);
+  pon("A2", "OBRA:", { font: { size: 9.5 } });
+  une(D.logo ? "B2:I2" : "B2:K2", (D.obra || "").toUpperCase(), { font: { size: (D.obra || "").length > 120 ? 8 : 10.5 }, align: { wrapText: true } });
+  pon("A3", "MUNICIPIO:", { font: { size: 9.5 } });
+  une("B3:K3", D.ubicacion || "", { font: { size: 9.5 } });
+  linea(3, "medium");
+  for (let r = 1; r <= 3; r++) for (const [c, lado] of [[1, "left"], [11, "right"]]) { const cel = ws.getCell(r, c); cel.border = Object.assign({}, cel.border, { [lado]: { style: "thin", color: { argb: NEGRO } } }); }
+  if (D.logo) {
     const m = await medidasImagen(D.logo);
     if (m) {
-      const alto = 88, ancho = Math.min(300, alto * m.w / m.h);
+      const k = Math.min(138 / m.w, 40 / m.h), w = m.w * k, hh = m.h * k;
       const id = wb.addImage({ base64: D.logo, extension: /^data:image\/png/i.test(D.logo) ? "png" : "jpeg" });
-      ws.addImage(id, { tl: { col: 0.1, row: 0.15 }, ext: { width: ancho, height: ancho * m.h / m.w }, editAs: "oneCell" });
+      // pegado a la derecha dentro del renglón de la obra (J:K miden ~22 caracteres ≈ 160 px)
+      ws.addImage(id, { tl: { col: 9 + Math.max(0, (160 - 8 - w) / 160) * 2 * 0.5, row: 1 + (47 - hh) / 2 / 47 }, ext: { width: w, height: hh }, editAs: "oneCell" });
     }
   }
-  ws.getRow(5).height = 8;
-
-  // ---------- título y periodo ----------
-  ws.getRow(6).height = 22;
-  une("A6:K6", "ESTIMACIÓN DE OBRA EJECUTADA", { font: { size: 11, bold: true, color: { argb: "FFFFFFFF" } }, fill: TINTA, align: { horizontal: "center" } });
-  ws.getRow(7).height = 20;
-  const etq = { font: { bold: true, size: 8, color: { argb: GRIS } }, align: { horizontal: "right" } };
-  const cap = (fmt) => ({ fill: CAPTURA, borde: caja, fmt, align: { horizontal: "center" }, font: { bold: true } });
-  const fecha = f => { const m = String(f || "").match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], 12)) : null; };
-  pon("A7", "No.", etq); pon("B7", est?.numero ?? null, Object.assign(cap("0"), { align: { horizontal: "left" } }));
-  pon("C7", "DEL", etq); une("D7:E7", fecha(est?.inicio), cap("dd/mm/yyyy"));
-  pon("F7", "AL", etq); une("G7:H7", fecha(est?.fin), cap("dd/mm/yyyy"));
-  pon("I7", "FECHA", etq); une("J7:K7", fecha(est?.fecha), cap("dd/mm/yyyy"));
-  ws.getRow(8).height = 6;
-  une("A9:K9", "Llena solo las celdas en color crema. Lo demás se calcula solo.", { font: { size: 8, italic: true, color: { argb: GRIS } } });
+  // ---------- franja del título ----------
+  const titulo = `ESTIMACIÓN No. ${est?.numero ?? "___"}   ·   PERIODO DEL ${fechaMX(est?.inicio)} AL ${fechaMX(est?.fin)}`;
+  ws.getRow(5).height = 17;
+  une("A5:K5", titulo, { font: { bold: true, size: 10.5 }, fill: BEIGE, align: { horizontal: "center" } });
+  ws.getRow(6).height = 8;
 
   // ---------- tabla ----------
-  const cab = ["Clave", "Concepto", "Unidad", "Contratado", "P. unitario", "Anterior", "Esta estimación", "Acumulado", "% avance", "Por ejecutar", "Importe"];
-  const rc = ws.getRow(10); rc.height = 28;
-  cab.forEach((t, i) => pon(ws.getCell(10, i + 1).address, t, { font: { bold: true, size: 8 }, fill: CABEZA, borde: caja, align: { horizontal: "center" } }));
+  const cab = ["Clave", "Concepto", "Unidad", "Contratado", "P. Unitario", "Anterior", "Esta estimación", "Acumulado", "% avance", "Por ejecutar", "Importe"];
+  ws.getRow(7).height = 17;
+  cab.forEach((t, i) => pon(ws.getCell(7, i + 1).address, t, { font: { bold: true, size: 7 }, fill: BEIGE, borde: rejilla, align: { horizontal: "center" } }));
+  ws.pageSetup.printTitlesRow = "7:7";
   const filas = [];
-  let r = 11;
-  const renglonDatos = (f) => {
-    pon("A" + r, f ? f.con.clave : null, { borde: caja, font: { name: "Consolas", size: 8 }, fill: f ? null : CAPTURA });
-    pon("B" + r, f ? f.con.descripcion : null, { borde: caja, font: { size: 8 }, align: { vertical: "top" }, fill: f ? null : CAPTURA });
-    pon("C" + r, f ? f.con.unidad : null, { borde: caja, align: { horizontal: "center" }, fill: f ? null : CAPTURA });
-    pon("D" + r, f ? f.contratado : null, { borde: caja, fmt: CANT, fill: f ? null : CAPTURA });
-    pon("E" + r, f ? f.pu : null, { borde: caja, fmt: MON, fill: f ? null : CAPTURA });
-    pon("F" + r, f ? (f.anterior || null) : null, { borde: caja, fmt: CANT, fill: f ? null : CAPTURA });
-    pon("G" + r, f && modo === "actual" ? (f.actual || null) : null, { borde: caja, fmt: CANT, fill: CAPTURA, font: { bold: true } });
-    pon("H" + r, { formula: `IF(AND(F${r}="",G${r}=""),"",N(F${r})+N(G${r}))` }, { borde: caja, fmt: CANT });
-    pon("I" + r, { formula: `IF(AND(N(D${r})>0,H${r}<>""),H${r}/D${r},"")` }, { borde: caja, fmt: PCT });
-    pon("J" + r, { formula: `IF(N(D${r})>0,D${r}-N(H${r}),"")` }, { borde: caja, fmt: CANT });
-    pon("K" + r, { formula: `IF(G${r}="","",ROUND(N(G${r})*N(E${r}),2))` }, { borde: caja, fmt: MON, font: { bold: true } });
+  let r = 8;
+  const der = { horizontal: "right", vertical: "top" };
+  const renglon = f => {
+    pon("A" + r, f ? f.con.clave : null, { borde: rejilla, font: { size: 7 }, align: { vertical: "top" } });
+    pon("B" + r, f ? f.con.descripcion : null, { borde: rejilla, font: { size: 7 }, align: { vertical: "top", wrapText: true } });
+    pon("C" + r, f ? f.con.unidad : null, { borde: rejilla, font: { size: 7 }, align: { horizontal: "center", vertical: "top" } });
+    pon("D" + r, f ? f.contratado : null, { borde: rejilla, font: { size: 7 }, fmt: CANT, align: der });
+    pon("E" + r, f ? f.pu : null, { borde: rejilla, font: { size: 7 }, fmt: MON, align: der });
+    pon("F" + r, f ? f.anterior : null, { borde: rejilla, font: { size: 7 }, fmt: CANT, align: der });
+    pon("G" + r, f && modo === "actual" ? f.actual : null, { borde: rejilla, font: { size: 7, bold: true }, fmt: CANT, align: der });
+    pon("H" + r, { formula: `IF(AND(F${r}="",G${r}=""),"",N(F${r})+N(G${r}))` }, { borde: rejilla, font: { size: 7 }, fmt: CANT, align: der });
+    pon("I" + r, { formula: `IF(AND(N(D${r})>0,H${r}<>""),H${r}/D${r},IF(H${r}="","","—"))` }, { borde: rejilla, font: { size: 7 }, fmt: PCT, align: der });
+    pon("J" + r, { formula: `IF(N(D${r})>0,D${r}-N(H${r}),"")` }, { borde: rejilla, font: { size: 7 }, fmt: CANT, align: der });
+    pon("K" + r, { formula: `IF(G${r}="","",ROUND(N(G${r})*N(E${r}),2))` }, { borde: rejilla, font: { size: 7, bold: true }, fmt: MON, align: der });
+    if (f) ws.getRow(r).height = Math.max(1, Math.ceil(String(f.con.descripcion || "").length / 80)) * 10 + 4;
     filas.push(r); r++;
   };
-  if (modo === "libre") for (let i = 0; i < 40; i++) renglonDatos(null);
+  const calc = modo === "libre" ? null : calculaEstimacion(est);
+  if (!calc) for (let i = 0; i < 40; i++) renglon(null);
   else {
-    const c = calculaEstimacion(est);
+    // igual que el PDF: en la estimación capturada solo van los conceptos con avance
+    const lista = modo === "actual" ? calc.filas.filter(f => f.actual || f.anterior) : calc.filas;
     let partida;
-    for (const f of c.filas) {
-      if (c.hayPartidas && f.con.partida !== partida) {
+    for (const f of lista) {
+      if (calc.hayPartidas && f.con.partida !== partida) {
         partida = f.con.partida;
-        une(`A${r}:K${r}`, "PARTIDA " + (partida || "SIN PARTIDA").toUpperCase(), { font: { bold: true, size: 8 }, fill: CABEZA, borde: caja });
+        une(`A${r}:K${r}`, "Partida " + (partida || "sin partida"), { font: { bold: true, size: 7 }, fill: BEIGE, borde: rejilla });
         r++;
       }
-      renglonDatos(f);
+      renglon(f);
     }
+    if (!filas.length) renglon(null);
   }
-  const f0 = filas[0], f1 = filas[filas.length - 1];
-  const rango = col => `${col}${f0}:${col}${f1}`;
+  const rango = col => `${col}${filas[0]}:${col}${filas[filas.length - 1]}`;
 
-  // ---------- carátula ----------
-  r++;
-  const filaTot = r;
-  const o = S.obra;
-  const caratula = [
-    ["Importe de esta estimación", { formula: `SUM(${rango("K")})` }, null, true],
-    ["Amortización de anticipo", null, o.anticipo || 0, false, "amort"],
-    ["Subtotal", null, null, true, "sub"],
-    ["IVA (sobre el subtotal)", null, o.iva ?? 0.16, false, "iva"],
-    ["Total con IVA", null, null, true, "total"],
-    ["Retenciones (sobre importe sin IVA)", null, o.retencion || 0, false, "ret"],
-    ["IMPORTE NETO A PAGAR", null, null, true, "neto"],
-  ];
-  const fila = {};
-  caratula.forEach(([t], i) => { fila[caratula[i][4] || "imp"] = filaTot + i; });
-  for (const [t, v, pct, negrita, k] of caratula) {
-    const rr = fila[k || "imp"];
-    une(`G${rr}:I${rr}`, t, { font: { bold: negrita, size: 9 }, align: { horizontal: "right" } });
-    if (pct !== null) pon("J" + rr, pct, { fmt: PCT, fill: CAPTURA, borde: caja, align: { horizontal: "center" } });
-    const fx = {
-      imp: v,
-      /* con la estimación capturada se usa la amortización de la app, que no pasa del saldo del anticipo */
-      amort: modo === "actual" ? -calculaEstimacion(est).resumen.amortizacion : { formula: `-ROUND(K${fila.imp}*N(J${fila.amort}),2)` },
-      sub: { formula: `K${fila.imp}+K${fila.amort}` },
-      iva: { formula: `ROUND(K${fila.sub}*N(J${fila.iva}),2)` },
-      total: { formula: `K${fila.sub}+K${fila.iva}` },
-      ret: { formula: `-ROUND(K${fila.imp}*N(J${fila.ret}),2)` },
-      neto: { formula: `K${fila.total}+K${fila.ret}` },
-    }[k || "imp"];
-    pon("K" + rr, fx, { fmt: MON, font: { bold: negrita, size: k === "neto" ? 10 : 9 }, borde: k === "neto" ? { top: { style: "medium", color: { argb: TINTA } }, bottom: { style: "double", color: { argb: TINTA } } } : { bottom: fino } });
+  // ---------- carátula (derecha) y avance (izquierda), mismo orden que el PDF ----------
+  r += 1;
+  const r0 = r, o = S.obra;
+  const ivaPct = o.iva ?? 0.16, antPct = o.anticipo || 0, retPct = o.retencion || 0;
+  const pctTxt = (x, d) => (x * 100).toFixed(d) + "%";
+  /* con la estimación capturada se usa la amortización de la app, que no pasa del saldo del anticipo */
+  const amortFija = modo === "actual" ? calc.resumen.amortizacion : null;
+  const hayAmort = modo === "actual" ? !!amortFija : !!antPct;
+  const car = [["imp", "Importe de esta estimación", true]];
+  if (hayAmort) car.push(["amort", `Amortización de anticipo ${pctTxt(antPct, 2)}`], ["sub", "Subtotal", true]);
+  car.push(["iva", `IVA ${pctTxt(ivaPct, 0)}`], ["total", "Total con IVA", true]);
+  if (retPct) car.push(["ret", `Retención ${pctTxt(retPct, 2)} (sobre importe sin IVA)`]);
+  car.push(["neto", "Importe neto a pagar", true]);
+  const F = {}; car.forEach(([k], i) => F[k] = r0 + i);
+  const base = F.sub ? `K${F.sub}` : `K${F.imp}`;
+  const fx = {
+    imp: `SUM(${rango("K")})`,
+    amort: amortFija !== null ? String(-amortFija) : `-ROUND(K${F.imp}*${antPct},2)`,
+    sub: `K${F.imp}+K${F.amort}`,
+    iva: `ROUND(${base}*${ivaPct},2)`, total: `${base}+K${F.iva}`,
+    ret: `-ROUND(K${F.imp}*${retPct},2)`,
+    neto: `K${F.total}` + (F.ret ? `+K${F.ret}` : ""),
+  };
+  for (const [k, t, negrita] of car) {
+    ws.getRow(F[k]).height = 13;
+    pon("H" + F[k], t, { font: { bold: !!negrita, size: 8.5 } });
+    pon("K" + F[k], { formula: fx[k] }, { font: { bold: !!negrita, size: 8.5 }, fmt: MON, align: { horizontal: "right" } });
   }
-  const netoLetra = modo === "actual" ? "(*" + PDFT.letras(calculaEstimacion(est).resumen.neto) + "*)" : "Importe con letra: ";
-  une(`E${fila.neto + 1}:K${fila.neto + 1}`, netoLetra, { font: { size: 8, bold: true }, align: { horizontal: "right" }, fill: modo === "actual" ? null : CAPTURA });
-  // avance acumulado
+  const filaLetra = F.neto + 1;
+  une(`F${filaLetra}:K${filaLetra}`, modo === "actual" ? `(*${PDFT.letras(calc.resumen.neto)}*)` : "(*                                                  *)", { font: { bold: true, size: 7.5 }, align: { horizontal: "right" } });
   const avance = [
-    ["Monto contratado", { formula: `SUMPRODUCT(ROUND(${rango("D")}*${rango("E")},2))` }, MON],
-    ["Estimado anterior", { formula: `SUMPRODUCT(ROUND(${rango("F")}*${rango("E")},2))` }, MON],
-    ["Esta estimación", { formula: `K${fila.imp}` }, MON],
-    ["Estimado acumulado", { formula: `B${filaTot + 1}+B${filaTot + 2}` }, MON],
-    ["Avance financiero", { formula: `IF(B${filaTot}>0,B${filaTot + 3}/B${filaTot},0)` }, PCT],
-    ["Por estimar", { formula: `B${filaTot}-B${filaTot + 3}` }, MON],
+    ["Monto contratado", `SUMPRODUCT(ROUND(${rango("D")}*${rango("E")},2))`, MON],
+    ["Estimado anterior", `SUMPRODUCT(ROUND(${rango("F")}*${rango("E")},2))`, MON],
+    ["Esta estimación", `K${F.imp}`, MON],
+    ["Estimado acumulado", `A${r0 + 1}+A${r0 + 2}`, MON],
+    ["Avance financiero", `IF(A${r0}>0,A${r0 + 3}/A${r0},0)`, PCT],
+    ["Por estimar", `A${r0}-A${r0 + 3}`, MON],
   ];
-  avance.forEach(([t, fx, fmt], i) => {
-    pon("A" + (filaTot + i), t, { font: { size: 8, color: { argb: GRIS } }, align: { wrapText: false } });
-    pon("B" + (filaTot + i), fx, { fmt, align: { horizontal: "left" }, font: { bold: i === 4 } });
+  // en "actual" el contratado y lo anterior salen de toda la obra (la tabla solo trae lo que avanzó), como en el PDF
+  if (modo === "actual") { avance[0][1] = String(calc.contratado); avance[1][1] = String(calc.estimadoAnterior); }
+  avance.forEach(([t, f, fmt], i) => {
+    ws.getRow(r0 + i).height = 13;
+    // etiqueta y cifra en la misma celda (formato "texto"* número), como en el PDF
+    une(`A${r0 + i}:B${r0 + i}`, { formula: f }, { font: { size: 8.5 }, fmt: `"${t}"* ${fmt}` });
   });
-  pon("A" + (filaTot - 1), "AVANCE DE LA OBRA", { font: { bold: true, size: 8 } });
-  ws.getCell("A" + (filaTot - 1)).alignment = { wrapText: false };
-  ws.getRow(fila.neto + 1).height = 26;
-  une(`A${fila.neto + 2}:K${fila.neto + 2}`, "Notas: " + (est?.notas || ""), { font: { size: 8, color: { argb: GRIS } }, align: { vertical: "top" } });
-  ws.getRow(fila.neto + 2).height = 30;
 
   // ---------- firmas ----------
-  const yf = fila.neto + 5;
-  ws.getRow(yf).height = 46; // espacio para firmar
-  const bloques = [["A", "B"], ["D", "G"], ["I", "K"]];
+  const yf = Math.max(filaLetra, r0 + avance.length - 1) + 4;
+  ws.getRow(yf - 1).height = 30;
+  const bloques = [["A", "B"], ["E", "G"], ["I", "K"]];
   D.firmas.forEach((fz, i) => {
     const [a, b] = bloques[i];
-    ws.mergeCells(`${a}${yf}:${b}${yf}`);
-    for (let col = ws.getColumn(a).number; col <= ws.getColumn(b).number; col++) ws.getCell(yf, col).border = { bottom: { style: "thin", color: { argb: TINTA } } };
-    une(`${a}${yf + 1}:${b}${yf + 1}`, fz.rol, { font: { bold: true, size: 8 }, align: { horizontal: "center" } });
-    une(`${a}${yf + 2}:${b}${yf + 2}`, (fz.nombre || "Nombre").toUpperCase(), { font: { bold: !!fz.nombre, size: 9, color: { argb: fz.nombre ? TINTA : LINEA } }, align: { horizontal: "center" } });
-    une(`${a}${yf + 3}:${b}${yf + 3}`, fz.cargo || "Cargo", { font: { size: 8, color: { argb: fz.cargo ? GRIS : LINEA } }, align: { horizontal: "center" } });
+    for (let c = ws.getColumn(a).number; c <= ws.getColumn(b).number; c++) ws.getCell(yf - 1, c).border = { bottom: { style: "thin", color: { argb: NEGRO } } };
+    [yf, yf + 1, yf + 2].forEach(n => ws.getRow(n).height = 12);
+    une(`${a}${yf}:${b}${yf}`, fz.rol, { font: { bold: true, size: 7.5 }, align: { horizontal: "center" } });
+    une(`${a}${yf + 1}:${b}${yf + 1}`, (fz.nombre || "").toUpperCase(), { font: { bold: true, size: 8.5 }, align: { horizontal: "center" } });
+    une(`${a}${yf + 2}:${b}${yf + 2}`, fz.cargo || "", { font: { size: 7.5 }, align: { horizontal: "center" } });
   });
-  ws.pageSetup.printArea = `A1:K${yf + 3}`;
+  let fin = yf + 2;
+  if (est?.notas) { fin = yf + 4; une(`A${fin}:K${fin}`, "Notas: " + est.notas, { font: { size: 7 }, align: { wrapText: true, vertical: "top" } }); ws.getRow(fin).height = 26; }
+  ws.pageSetup.printArea = `A1:K${fin}`;
   return wb;
 }
 
@@ -5857,7 +5856,7 @@ function ventanaPlantillaExcel(estSel) {
   const firmas = firmasObra();
   let logo = A.logo || "";
   const campo = (id, etq, valor, ph, al) => h("label", { for: id }, etq, h("input", { class: "campo", id, value: valor || "", placeholder: ph, oninput: e => al(e.target.value) }));
-  const D = { empresa: o.empresa || A.empresa || "", cliente: o.cliente || "", obra: o.nombre || "", contrato: o.contrato || "", ubicacion: o.municipio || "", pie: o.pie || A.pie || "" };
+  const D = { empresa: o.empresa || A.empresa || "", obra: o.nombre || "", ubicacion: o.municipio || "", pie: o.pie || A.pie || "" };
   const vistaLogo = h("div", { class: "logo-fila" });
   const pintaLogo = () => vistaLogo.replaceChildren(
     logo ? h("img", { src: logo, alt: "Logo", class: "logo-vista" }) : h("span", { class: "nota", text: "Sin logo" }),
@@ -5870,12 +5869,13 @@ function ventanaPlantillaExcel(estSel) {
   pintaLogo();
   const cerrar = () => capa.remove();
   const generar = async (btn) => {
-    // guarda lo capturado para la próxima vez (y para el PDF)
-    A.empresa = D.empresa.trim(); if (logo) A.logo = logo; else delete A.logo; Store.guardaAjustes();
+    // guarda lo capturado para la próxima vez (también lo usa el PDF)
+    A.empresa = D.empresa.trim(); A.pie = D.pie.trim(); if (logo) A.logo = logo; else delete A.logo; Store.guardaAjustes();
     if (UI.obraId) {
-      Object.assign(o, { cliente: D.cliente.trim(), contrato: D.contrato.trim(), municipio: D.ubicacion.trim(), firmas: firmas.map(f => ({ rol: f.rol, nombre: f.nombre.trim(), cargo: f.cargo.trim() })) });
+      Object.assign(o, { municipio: D.ubicacion.trim(), firmas: firmas.map(f => ({ rol: f.rol, nombre: f.nombre.trim(), cargo: f.cargo.trim() })) });
       if (D.obra.trim()) o.nombre = D.obra.trim();
       if (o.empresa !== undefined) o.empresa = D.empresa.trim();
+      if (o.pie !== undefined) o.pie = D.pie.trim();
       Store.obra();
     }
     btn.disabled = true; btn.textContent = "Generando…";
@@ -5886,24 +5886,22 @@ function ventanaPlantillaExcel(estSel) {
       else if (modo === "siguiente") est = { id: "_plantilla", numero: (ultima?.numero || 0) + 1, inicio: "", fin: "", fecha: "", notas: "", cantidades: {} };
       const wb = await armaPlantillaEstimacion(window.ExcelJS, Object.assign({}, D, { logo, firmas }), modo, est);
       const buf = await wb.xlsx.writeBuffer();
-      const nom = modo === "libre" ? "plantilla_estimacion_" : `estimacion_${est.numero}_formato_`;
+      const nom = modo === "libre" ? "plantilla_estimacion_" : `estimacion_${est.numero}_`;
       await guardaArchivo(nom + (UI.obraId ? nombreBase() : "obra") + ".xlsx", new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
       cerrar();
     } catch (e) { console.error(e); toast("No se pudo generar el Excel: " + (e.message || e), true); btn.disabled = false; btn.textContent = "Descargar Excel"; }
   };
   const capa = h("div", { class: "velo", onclick: e => { if (e.target === capa) cerrar(); } },
     h("div", { class: "modal ancho-ref plantilla-xl", role: "dialog", "aria-modal": "true", "aria-labelledby": "pl-titulo" },
-      h("h3", { id: "pl-titulo", text: "Formato de estimación en Excel" }),
-      h("p", { class: "muted", style: "margin:0", text: "Pon tus datos y tu logo. La app arma el Excel con membrete, catálogo, fórmulas y firmas, listo para imprimir." }),
+      h("h3", { id: "pl-titulo", text: "Estimación en Excel" }),
+      h("p", { class: "muted", style: "margin:0", text: "Sale con el mismo formato que el PDF: membrete, tabla, carátula y firmas, con fórmulas para seguir llenando." }),
       h("div", { class: "form" },
-        h("div", { class: "fila-form" },
-          campo("pl-empresa", "Empresa", D.empresa, "Razón social", v => D.empresa = v),
-          campo("pl-cliente", "Contratante", D.cliente, "Dependencia o cliente", v => D.cliente = v)),
+        campo("pl-empresa", "Empresa", D.empresa, "Razón social", v => D.empresa = v),
         vistaLogo,
         campo("pl-obra", "Obra", D.obra, "Nombre de la obra", v => D.obra = v),
         h("div", { class: "fila-form" },
-          campo("pl-contrato", "Contrato No.", D.contrato, "Ej. LP-OP-012/2026", v => D.contrato = v),
-          campo("pl-ubic", "Ubicación", D.ubicacion, "Municipio, estado", v => D.ubicacion = v)),
+          campo("pl-ubic", "Municipio", D.ubicacion, "Municipio", v => D.ubicacion = v),
+          campo("pl-pie", "Pie de página", D.pie, "Administrador único: Ing. …", v => D.pie = v)),
         h("h4", { style: "margin:8px 0 0", text: "Firmas" }),
         firmas.map((f, i) => h("div", { class: "fila-form" },
           campo("pl-fn" + i, f.rol.charAt(0) + f.rol.slice(1).toLowerCase(), f.nombre, "Nombre", v => f.nombre = v),
