@@ -83,3 +83,34 @@ test("presupuesto en PDF: avisa si cantidad × P.U. no da el importe", () => {
   assert.equal(L.analisis.length, 1);
   assert.match(L.avisos[0], /9\.9/);
 });
+
+test("tarjetas en PDF con el formato propio (Op.): valores corridos de renglón y % de sobrecostos", () => {
+  const cab = [it("Código", 80, 631.7), it("Concepto", 243, 631.7), it("Unidad", 389, 631.7), it("P. Unitario", 413, 631.7), it("Op.", 445, 631.7),
+    it("Cantidad", 464, 631.7), it("Importe", 504, 631.7), it("%", 544, 631.7)];
+  const pag = [it("OBRA:", 54, 706.4), it("PUENTE DE PRUEBA", 126, 708), it("MUNICIPIO:", 54, 685.2), it("Irapuato, Gto.", 126, 686.8), ...cab,
+    it("Partida:", 54, 622.9), it("1", 383, 622.9),
+    it("A01", 54, 610.1), it("Excavación para estructuras.", 125.6, 611.9), it("$90.01", 426, 611.9), it("*", 449, 611.9), it("220.0000", 457, 611.9), it("$19,801.28", 506, 611.9),
+    it("m3", 388, 608.2),
+    it("Excavación en cualquier material.", 54, 601.1),
+    it("Mano de obra", 54, 579.1), it("$32.41", 516, 579.1),
+    it("CUAD-MO-OFAYUD", 54, 568.3), it("CUADRILLA OFICIAL + AYUDANTE", 125.6, 568.3), it("JOR", 393, 568.3), it("$1,620.56", 419, 568.3), it("*", 449, 568.3), it("$32.41", 516, 568.3),
+    it("0.0200", 478, 564.5),
+    it("Maquinaria", 54, 557.3), it("$40.82", 516, 557.3),
+    it("CF-EXCAVAH", 54, 546.5), it("EXCAVADORA", 125.6, 546.5), it("HR", 388, 546.5), it("$1,427.32", 419, 546.5), it("/", 449, 546.5), it("35.000000", 469, 546.5), it("$40.78", 516, 546.5),
+    it("(CD) Costo directo", 125.6, 521.2), it("$73.19", 516, 521.2),
+    it("(CI) INDIRECTOS", 125.6, 509.9), it("11.5420%", 470, 509.9), it("$8.45", 518, 509.9),
+    it("(CF) FINANCIAMIENTO", 125.6, 488), it("0.1740%", 473, 488), it("$0.14", 518, 488),
+    it("(CU) UTILIDAD", 125.6, 466.2), it("10.0000%", 470, 466.2), it("$8.18", 518, 466.2),
+    it("PRECIO UNITARIO", 125.6, 455.3), it("(CD+CI+CF+CU)", 176, 455.3), it("$89.96", 516, 455.3)];
+  const L = IMP.leerPDFPropio([pag], "t.pdf");
+  assert.equal(L.analisis.length, 1);
+  const t = L.analisis[0];
+  assert.equal(t.clave, "A01"); assert.equal(t.unidad, "m3"); assert.equal(t.cantidadObra, 220);
+  assert.equal(t.descripcion, "Excavación para estructuras. Excavación en cualquier material.");
+  assert.equal(t.renglones.length, 2);
+  assert.equal(t.renglones[0].cantidad, 0.02, "la cantidad impresa un poco abajo se pega a su renglón");
+  assert.equal(L.params.CF, 0.00174);
+  assert.equal(L.encabezado.ciudad, "Irapuato, Gto.");
+  const res = IMP.importar([L], { fuente: "t.pdf" });
+  assert.equal(res.verificacion.iguales, 1);
+});
