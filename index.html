@@ -655,6 +655,7 @@ a.clave { color: var(--ink); text-decoration: underline; text-decoration-color: 
 .leyenda .l-barra { border-top: 8px solid var(--line); }
 .leyenda .l-prog { border-top: 2px dashed var(--ink); }
 .leyenda .l-real { border-top: 4px solid var(--accent); }
+.hero-incompleto { display: block; margin-top: 6px; color: var(--bad); font-size: 13px; text-decoration: underline; }
 .curva-s { width: 100%; height: auto; display: block; }
 .cs-grid { stroke: var(--line); stroke-width: 1; }
 .cs-txt { fill: var(--muted); font: 600 10px var(--f-ui, system-ui); }
@@ -3041,13 +3042,16 @@ function calculaEstimacionDe(S, est, M) {
   const o = Object.assign({}, OBRA_DEFAULT, S.obra);
   const ests = Object.values(S.estimaciones || {}).sort((a, b) => a.numero - b.numero);
   const previas = ests.filter(e => e.numero < est.numero);
-  const cons = Object.values(S.conceptos || {}).sort(ordenConcepto);
+  /* un extraordinario entra a las estimaciones solo cuando está autorizado */
+  const sinAutorizar = c => !!(c?.extra && !c.extra.autorizado);
+  const cons = Object.values(S.conceptos || {}).filter(c => !sinAutorizar(c)).sort(ordenConcepto);
   const pus = new Map();
   for (const con of cons) { let pu = 0; try { pu = M.tarjeta(con).pu; } catch {} pus.set(con.id, pu); }
   const importeDe = (q, pu) => M.importe({ cantidadObra: q }, pu);
   const importeEst = e => {
     let t = 0;
     for (const [id, q] of Object.entries(e.cantidades || {})) {
+      if (sinAutorizar(S.conceptos?.[id])) continue;
       if (!pus.has(id) && !(e.pus && id in e.pus)) continue;
       t += importeDe(Number(q) || 0, puDeEstimacion(e, id, pus.get(id) || 0));
     }
@@ -3149,6 +3153,8 @@ function revisaObra(S, crearMotor, opc = {}) {
   agrega("rebasa", "error", "Estimado por encima de lo contratado", "Registra una aditiva en Cambios al contrato o corrige la cantidad estimada.",
     cons.filter(c => (acum[c.id] || 0) > (Number(c.cantidadObra) || 0) + 1e-6).map(c => ({ texto: `${nombre(c)}: estimado ${+(acum[c.id]).toFixed(4)} de ${+(Number(c.cantidadObra) || 0).toFixed(4)} ${c.unidad || ""}`, ir: { tab: "cambios" } })));
 
+  agrega("estimado-sin-autorizar", "error", "Extraordinarios estimados antes de autorizarse", "No se pagan hasta autorizarlos: autorízalos en Cambios al contrato o quita su cantidad de la estimación.",
+    cons.filter(c => c.extra && !c.extra.autorizado && (acum[c.id] || 0) > 0).map(c => ({ texto: `${nombre(c)}: ${+(acum[c.id]).toFixed(4)} ${c.unidad || ""} estimados`, ir: { tab: "cambios" } })));
   agrega("sin-cantidad", "aviso", "Conceptos sin cantidad de obra", "No suman al presupuesto hasta que tengan cantidad.",
     cons.filter(c => !c.extra && !(Number(c.cantidadObra) > 0)).map(c => ({ texto: nombre(c), ir: { tab: "presupuesto" } })));
   /* rendimientos raros: la misma pieza en conceptos de la misma unidad, muy lejos de la mediana */
@@ -3947,7 +3953,7 @@ function vPresupuesto() {
       h("button", { class: "btn primario", onclick: () => nuevoConcepto(), text: "+ Nuevo concepto" })),
     descripcionObra(S.obra.descripcion || "Escribe la cantidad de obra de cada concepto. Los precios unitarios vienen de sus tarjetas."),
     h("div", { class: "cifras" },
-      h("div", { class: "cifra fuerte" }, h("label", { text: "Total antes de IVA" }), h("div", { text: $$(total) })),
+      h("div", { class: "cifra fuerte" }, h("label", { text: "Total antes de IVA" + ([...calc.values()].some(t => t.error) ? " (incompleto: hay conceptos que no se pueden calcular)" : "") }), h("div", { text: $$(total) })),
       h("div", { class: "cifra" }, h("label", { text: "Costo directo" }), h("div", { text: $$(directo) })),
       h("div", { class: "cifra" }, h("label", { text: "Conceptos" }), h("div", { text: cons.length })),
       h("div", { class: "cifra" }, h("label", { text: "Insumos en catálogo" }), h("div", { text: Object.keys(S.insumos).length }))),
@@ -5447,7 +5453,7 @@ function importeEstimaciones(M) {
     let imp = 0;
     for (const [id, q] of Object.entries(e.cantidades || {})) {
       const con = S.conceptos[id];
-      if (!con) continue;
+      if (!con || (con.extra && !con.extra.autorizado)) continue;
       let pu = 0; try { pu = M.tarjeta(con).pu; } catch {}
       imp += M.importe({ cantidadObra: Number(q) || 0 }, puDeEstimacion(e, id, pu));
     }
@@ -5651,7 +5657,9 @@ function editorEstimacion(est, ctx) {
           h("button", { class: "btn primario", onclick: () => estimacionPDF(est), text: "PDF" }),
           h("button", { class: "btn", onclick: conXLSX(X => guardaArchivo(`estimacion_${est.numero}_${nombreBase()}.xlsx`, xlsxBlob(X, exportaEstimacion(X, est, calculaEstimacion(est))))), text: "Excel" }),
           h("button", { class: "btn peligro", onclick: async () => {
-            if (!(await confirmar("¿Eliminar la estimación " + est.numero + "?", "Se borran sus cantidades. El avance acumulado se recalcula sin ella.", "Eliminar"))) return;
+            const fotos = Object.values(S.fotos || {}).filter(f => f.estId === est.id);
+            if (!(await confirmar("¿Eliminar la estimación " + est.numero + "?", "Se borran sus cantidades" + (fotos.length ? ` y sus ${fotos.length === 1 ? "foto" : fotos.length + " fotos"}` : "") + ". El avance acumulado se recalcula sin ella.", "Eliminar"))) return;
+            for (const f of fotos) { delete S.fotos[f.id]; Store.quita("fotos", f.id); }
             delete S.estimaciones[est.id]; Store.quita("estimaciones", est.id); UI.selEst = null; toast("Estimación eliminada"); pinta();
           }, text: "Eliminar" }))),
       h("div", { class: "est-grid" },
@@ -5724,6 +5732,8 @@ function medidasImagen(src) {
   return new Promise(res => { const im = new Image(); im.onload = () => res({ w: im.naturalWidth || 1, h: im.naturalHeight || 1 }); im.onerror = () => res(null); im.src = src; });
 }
 async function armaPlantillaEstimacion(ExcelJS, D, modo, est) {
+  /* el importe de cada renglón se redondea a centavos solo si la obra usa redondeo por renglón, igual que en la app */
+  const redondeaXL = x => (S.obra?.redondeo === "renglon" ? `ROUND(${x},2)` : x);
   /* Mismo formato que el PDF de estimación (PDFT.estimacionPDF): membrete beige, tabla, carátula y firmas. */
   const wb = new ExcelJS.Workbook();
   wb.creator = "APU Abierto"; wb.created = new Date();
@@ -5794,7 +5804,7 @@ async function armaPlantillaEstimacion(ExcelJS, D, modo, est) {
     pon("H" + r, { formula: `IF(AND(F${r}="",G${r}=""),"",N(F${r})+N(G${r}))` }, { borde: rejilla, font: { size: 7 }, fmt: CANT, align: der });
     pon("I" + r, { formula: `IF(AND(N(D${r})>0,H${r}<>""),H${r}/D${r},IF(H${r}="","","—"))` }, { borde: rejilla, font: { size: 7 }, fmt: PCT, align: der });
     pon("J" + r, { formula: `IF(N(D${r})>0,D${r}-N(H${r}),"")` }, { borde: rejilla, font: { size: 7 }, fmt: CANT, align: der });
-    pon("K" + r, { formula: `IF(G${r}="","",ROUND(N(G${r})*N(E${r}),2))` }, { borde: rejilla, font: { size: 7, bold: true }, fmt: MON, align: der });
+    pon("K" + r, { formula: `IF(G${r}="","",${redondeaXL(`N(G${r})*N(E${r})`)})` }, { borde: rejilla, font: { size: 7, bold: true }, fmt: MON, align: der });
     if (f) ws.getRow(r).height = Math.max(1, Math.ceil(String(f.con.descripcion || "").length / 80)) * 10 + 4;
     filas.push(r); r++;
   };
@@ -5847,8 +5857,8 @@ async function armaPlantillaEstimacion(ExcelJS, D, modo, est) {
   const filaLetra = F.neto + 1;
   une(`F${filaLetra}:K${filaLetra}`, modo === "actual" ? `(*${PDFT.letras(calc.resumen.neto)}*)` : "(*                                                  *)", { font: { bold: true, size: 7.5 }, align: { horizontal: "right" } });
   const avance = [
-    ["Monto contratado", `SUMPRODUCT(ROUND(${rango("D")}*${rango("E")},2))`, MON],
-    ["Estimado anterior", `SUMPRODUCT(ROUND(${rango("F")}*${rango("E")},2))`, MON],
+    ["Monto contratado", `SUMPRODUCT(${redondeaXL(`${rango("D")}*${rango("E")}`)})`, MON],
+    ["Estimado anterior", `SUMPRODUCT(${redondeaXL(`${rango("F")}*${rango("E")}`)})`, MON],
     ["Esta estimación", `K${F.imp}`, MON],
     ["Estimado acumulado", `A${r0 + 1}+A${r0 + 2}`, MON],
     ["Avance financiero", `IF(A${r0}>0,A${r0 + 3}/A${r0},0)`, PCT],
@@ -6568,16 +6578,16 @@ function etiquetasTablas(raiz) {
    ===================================================================== */
 function resumenObra() {
   const M = crearMotor(S);
-  let total = 0, ejecutado = 0, sinCantidad = 0;
+  let total = 0, ejecutado = 0, sinCantidad = 0, sinCalcular = 0;
   const ests = Object.values(S.estimaciones || {});
   for (const con of Object.values(S.conceptos)) {
-    let pu = 0; try { pu = M.tarjeta(con).pu; } catch {}
+    let pu = 0; try { pu = M.tarjeta(con).pu; } catch { sinCalcular++; }
     const q = Number(con.cantidadObra) || 0;
     if (!q) sinCantidad++;
     total += M.importe(con, pu);
     ejecutado += ests.reduce((a, e) => a + (Number(e.cantidades?.[con.id]) || 0) * puDeEstimacion(e, con.id, pu), 0);
   }
-  return { total, ejecutado, avance: total > 0 ? ejecutado / total : 0, sinCantidad, ests };
+  return { total, ejecutado, avance: total > 0 ? ejecutado / total : 0, sinCantidad, sinCalcular, ests };
 }
 function vInicio() {
   if (Ref.estado === "inicio") refCarga();
@@ -6599,6 +6609,7 @@ function vInicio() {
       h("small", { text: o.municipio || "Obra abierta" }),
       h("h1", { text: o.nombre || "Obra sin nombre" }),
       h("div", { class: "hero-total" }, h("span", { text: "Total antes de IVA" }), h("b", { class: "num", "data-cuenta": R.total, "data-fmt": "moneda", text: $$(R.total) })),
+      R.sinCalcular ? h("a", { class: "hero-incompleto", href: "#revision", text: `Incompleto: ${R.sinCalcular === 1 ? "1 concepto no se puede calcular y no suma" : R.sinCalcular + " conceptos no se pueden calcular y no suman"}. Ver Revisión.` }) : null,
       h("div", { class: "hero-avance" },
         h("div", { class: "pista" }, h("i", { style: `--p:${Math.min(100, R.avance * 100).toFixed(1)}%` })),
         h("span", { text: (R.avance * 100).toFixed(1) + " % estimado" + (o.fecha ? " · análisis del " + fechaCorta(o.fecha) : "") }))),
@@ -7264,7 +7275,15 @@ async function agregaFotos(est, archivos, ctx) {
       S.fotos[id] = foto; Store.pon("fotos", foto); n++;
     } catch (e) { toast(e.message, true); }
   }
-  if (n) { toast(n + " foto(s) agregadas" + (conMarca ? " con marca de agua" : "")); pinta(); }
+  if (n) { toast(n + " foto(s) agregadas" + (conMarca ? " con marca de agua" : "")); pinta(); avisaEspacioLocal(); }
+}
+/* En el modo «este navegador» todo (fotos incluidas) vive en localStorage, que suele tener unos 5 MB para todas las obras. */
+function avisaEspacioLocal() {
+  if (Store.modo !== "local") return;
+  let usados = 0;
+  try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); usados += k.length + (localStorage.getItem(k) || "").length; } } catch { return; }
+  const mb = usados / 1048576;
+  if (mb > 3.5) setTimeout(() => toast(`El navegador ya usa ${mb.toFixed(1)} MB de unos 5 MB. Exporta un respaldo en Datos y quita fotos o obras que ya no uses.`, true), 400);
 }
 function vSoporte() {
   if (!Object.keys(S.conceptos).length) return sinObraConceptos("Soporte de estimación", "Los generadores y las fotos se anexan a cada estimación.");
