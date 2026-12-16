@@ -2345,6 +2345,74 @@ const IMP = (() => {
   }
 
   /* ------------------------------------------------------------------
+     Excel de presupuesto (catálogo): Código, Concepto, Unidad, Cantidad,
+     P. Unitario, Importe. Partidas anidadas (renglón con código y nombre sin
+     números, cerradas por su renglón "TOTAL …") y totales al final.
+     ------------------------------------------------------------------ */
+  function leerPresupuestoHoja(filas, nombre) {
+    const R = { origen: "Excel · " + nombre, analisis: [], params: {}, avisos: [], encabezado: {}, presupuesto: { totales: [] } };
+    const P = R.presupuesto, enc = R.encabezado;
+    const may = c => sinAcentos(limpia(c)).toUpperCase();
+    let ih = -1, col = null;
+    for (let i = 0; i < Math.min(filas.length, 60) && ih < 0; i++) {
+      const t = (filas[i] || []).map(may);
+      const pos = p => t.findIndex(p);
+      const c = { a: pos(x => x === "CODIGO" || x === "CLAVE"), b: pos(x => x.startsWith("CONCEPTO") || x.startsWith("DESCRIPCION")), unidad: pos(x => x.startsWith("UNIDAD") || x === "U" || x === "UD"),
+        cantidad: pos(x => x.startsWith("CANTIDAD")), precio: pos(x => x.startsWith("P. UNITARIO") || x.startsWith("P.U") || x.startsWith("PRECIO")), importe: pos(x => x.startsWith("IMPORTE") || x === "TOTAL") };
+      if (c.a >= 0 && c.b >= 0 && c.unidad >= 0 && c.cantidad >= 0 && c.precio >= 0 && !t.some(x => /^OP\.?$/.test(x))) { ih = i; col = c; }
+    }
+    if (ih < 0) return R;
+    const etiquetas = { "OBRA": "obra", "CLIENTE": "cliente", "DEPENDENCIA": "cliente", "CONCURSO NO": "concurso", "CONCURSO NO.": "concurso", "LICITACION": "concurso", "FECHA": "fecha", "LUGAR": "lugar", "CIUDAD": "ciudad", "MUNICIPIO": "ciudad", "UBICACION": "lugar" };
+    for (const fila of filas.slice(0, ih)) (fila || []).forEach((c, k) => {
+      const clave = etiquetas[may(c).replace(/:$/, "")];
+      if (!clave || enc[clave] !== undefined) return;
+      const v = fila.slice(k + 1).find(x => x !== null && x !== undefined && limpia(x) !== "" && limpia(x) !== "0");
+      if (v !== undefined) enc[clave] = clave === "fecha" ? fechaISO(v) : limpia(String(v).replace(/_x000d_/gi, " ")).replace(/^[,\s]+/, "");
+    });
+    const pila = [];
+    let act = null;
+    for (const f of filas.slice(ih + 1)) {
+      const fila = f || [];
+      const a = limpia(fila[col.a]), b = limpia(fila[col.b]);
+      const cantidad = numero(fila[col.cantidad]), pu = numero(fila[col.precio]), importe = col.importe >= 0 ? numero(fila[col.importe]) : null;
+      const A = may(a), B = may(b);
+      if (!a && !b) continue;
+      if (/^(SUB)?TOTAL\b|^I\.?V\.?A\.?\b/.test(A)) {
+        const valor = importe ?? fila.map(numero).filter(x => x !== null).pop() ?? null;
+        if (valor !== null) P.totales.push({ texto: a.replace(/:$/, ""), valor });
+        act = null; continue;
+      }
+      if (/^(SUB)?TOTAL\b/.test(B)) { // cierra la partida de ese código
+        const i = pila.map(p => p.codigo).lastIndexOf(a);
+        if (i >= 0) pila.length = i; else if (pila.length) pila.pop();
+        act = null; continue;
+      }
+      if (cantidad !== null && pu !== null && b) {
+        const imp = importe ?? r2(cantidad * pu);
+        act = { clave: a, descripcion: b, unidad: limpia(fila[col.unidad]), renglones: [], cantidadObra: cantidad, partida: pila.length ? pila[pila.length - 1].nombre : "",
+          cdDoc: null, puDoc: pu, soloPU: true, importeDoc: imp };
+        if (!a) R.avisos.push(`Concepto sin código: “${b.slice(0, 50)}…”`);
+        if (Math.abs(r2(cantidad * pu) - r2(imp)) > 0.011) R.avisos.push(`${a || "?"}: ${cantidad} × $${pu} da $${r2(cantidad * pu)}, el documento dice $${imp}`);
+        R.analisis.push(act); continue;
+      }
+      if (a && b && cantidad === null && pu === null) { pila.push({ codigo: a, nombre: limpia(a + " " + b) }); act = null; continue; }
+      if (!a && b && act && cantidad === null && pu === null && !/^\(\*/.test(b)) act.descripcion = limpia(act.descripcion + " " + b);
+    }
+    const sinIva = P.totales.find(x => /sin\s+i\.?v\.?a|antes\s+de\s+i\.?v\.?a/i.test(x.texto));
+    const iva = P.totales.find(x => /^i\.?v\.?a/i.test(x.texto));
+    const iIva = iva ? P.totales.indexOf(iva) : -1;
+    P.totalDoc = sinIva ? sinIva.valor : (iIva > 0 ? P.totales[iIva - 1].valor : (P.totales.length ? P.totales[P.totales.length - 1].valor : null));
+    if (P.totalDoc !== null) P.totalDoc = r2(P.totalDoc);
+    P.ivaDoc = iva ? iva.valor : null;
+    P.sumaImportes = r2(R.analisis.reduce((s, x) => s + (x.importeDoc || 0), 0));
+    return R;
+  }
+  /* De un libro sin tarjetas: la hoja que más conceptos de presupuesto trae. */
+  function presupuestoDeHojas(hojas) {
+    return hojas.map(([nombre, filas]) => leerPresupuestoHoja(filas, nombre)).filter(L => L.analisis.length).sort((p, q) => q.analisis.length - p.analisis.length)[0] || null;
+  }
+
+  /* ------------------------------------------------------------------
      Construye la obra (catálogo + tarjetas) a partir de lo leído
      ------------------------------------------------------------------ */
   function componente(r, redondeo, avisos) {
@@ -2505,7 +2573,7 @@ const IMP = (() => {
     return partes.join(" ");
   }
 
-  return { leerHoja, leerPDF, leerPDFPropio, leerPresupuestoPDF, elegirHojas, importar, verificar, descripcionSugerida, lineasDePagina };
+  return { leerHoja, leerPDF, leerPDFPropio, leerPresupuestoPDF, leerPresupuestoHoja, presupuestoDeHojas, elegirHojas, importar, verificar, descripcionSugerida, lineasDePagina };
 })();
 if (typeof module !== "undefined") module.exports = IMP;
 </script>
@@ -2814,8 +2882,71 @@ const PDFT = (() => {
     return doc;
   }
 
+  /* Resumen de la obra con la misma plantilla de las estimaciones: membrete, franja de título,
+     tablas con bordes y firmas. D = { fecha, vigente, estimado, estimaciones: [{numero, inicio, fin, imp, acumulado}],
+     cambios: {original, aditivas, deductivas, extras, vigente} } */
+  function resumenPDF(jsPDF, S, D, opc = {}) {
+    const doc = new jsPDF({ unit: "pt", format: "letter", orientation: "portrait", compress: true });
+    const M = datosMembrete(S, opc.ajustes);
+    const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), x0 = 28, x1 = W - 28;
+    const fechaMX = f => { const m = String(f || "").match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? `${m[3]}/${m[2]}/${m[1]}` : (f || "—"); };
+    const titulo = `RESUMEN DE LA OBRA AL ${fechaMX(D.fecha)}`;
+    const top = membrete(doc, M, titulo) + 6;
+    const base = { font: "helvetica", fontSize: 8.5, cellPadding: 3.5, textColor: 0, lineColor: [150, 150, 150], lineWidth: 0.3, valign: "middle" };
+    const cabeza = { fillColor: BEIGE, textColor: 0, fontStyle: "bold", halign: "center" };
+    const margen = { left: x0, right: W - x1, top, bottom: 50 };
+    const otraHoja = () => { if (doc.internal.getCurrentPageInfo().pageNumber > 1) membrete(doc, M, titulo); };
+    const avance = D.vigente ? D.estimado / D.vigente : 0;
+    // avance financiero
+    doc.autoTable({
+      startY: top, margin: margen, theme: "grid", styles: base, headStyles: cabeza, didDrawPage: otraHoja,
+      head: [["Monto vigente", "Estimado a la fecha", "Avance financiero", "Por estimar"]],
+      body: [[money(D.vigente), money(D.estimado), pctTxt(avance, 2), money(D.vigente - D.estimado)]],
+      bodyStyles: { halign: "center", fontStyle: "bold", fontSize: 10 },
+    });
+    // estimaciones
+    const filas = D.estimaciones.map(e => [String(e.numero), `${fechaMX(e.inicio)} al ${fechaMX(e.fin)}`, money(e.imp), money(e.acumulado), D.vigente ? pctTxt(e.acumulado / D.vigente, 2) : "—"]);
+    doc.autoTable({
+      startY: doc.lastAutoTable.finalY + 14, margin: margen, theme: "grid", styles: base, headStyles: cabeza, didDrawPage: otraHoja,
+      head: [[{ content: "ESTIMACIONES", colSpan: 5 }], ["Estimación", "Periodo", "Importe", "Acumulado", "% acumulado"]],
+      body: filas.length ? filas : [[{ content: "Aún no hay estimaciones.", colSpan: 5, styles: { halign: "center" } }]],
+      foot: filas.length ? [[{ content: "Total estimado", colSpan: 2 }, money(D.estimado), "", ""]] : undefined,
+      footStyles: { fillColor: BEIGE, textColor: 0, fontStyle: "bold", halign: "right" },
+      columnStyles: { 0: { cellWidth: 70, halign: "center" }, 1: { cellWidth: "auto", halign: "center" }, 2: { cellWidth: 105, halign: "right" }, 3: { cellWidth: 105, halign: "right" }, 4: { cellWidth: 80, halign: "right" } },
+    });
+    // cambios al contrato
+    const C = D.cambios;
+    doc.autoTable({
+      startY: doc.lastAutoTable.finalY + 14, margin: margen, theme: "grid", styles: base, headStyles: cabeza, didDrawPage: otraHoja,
+      head: [[{ content: "CAMBIOS AL CONTRATO", colSpan: 2 }]],
+      body: [["Contrato original", money(C.original)], ["Aditivas", "+ " + money(C.aditivas)], ["Deductivas", "- " + money(C.deductivas)], ["Extraordinarios autorizados", "+ " + money(C.extras)],
+        [{ content: "Monto vigente", styles: { fontStyle: "bold", fillColor: BEIGE } }, { content: money(C.vigente), styles: { fontStyle: "bold", fillColor: BEIGE } }]],
+      columnStyles: { 1: { cellWidth: 150, halign: "right" } },
+    });
+    let y = doc.lastAutoTable.finalY + 14;
+    doc.setFont("helvetica", "bold"); doc.setFontSize(7.5); doc.setTextColor(0);
+    doc.text(`Monto vigente: (*${letras(C.vigente)}*)`, x1, y, { align: "right" });
+    doc.setFont("helvetica", "normal"); doc.text("Importes antes de IVA.", x0, y);
+    // firmas
+    let yf = y + 60;
+    if (yf > H - 60) { doc.addPage(); yf = membrete(doc, M, titulo) + 70; }
+    const anchos = (x1 - x0) / 3;
+    doc.setDrawColor(0); doc.setLineWidth(0.6);
+    ["ELABORÓ", "REVISÓ", "AUTORIZÓ"].forEach((t, i) => {
+      const cx = x0 + anchos * i + anchos / 2;
+      doc.line(cx - 70, yf, cx + 70, yf);
+      doc.setFont("helvetica", "bold"); doc.setFontSize(7.5); doc.text(t, cx, yf + 9, { align: "center" });
+      const fz = (opc.firmas || [])[i] || {};
+      if (fz.nombre) { doc.setFontSize(8.5); doc.text(txt(fz.nombre).toUpperCase(), cx, yf + 19, { align: "center" }); }
+      if (fz.cargo) { doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); doc.text(txt(fz.cargo), cx, yf + (fz.nombre ? 28 : 19), { align: "center" }); }
+    });
+    pies(doc, M);
+    doc.setProperties({ title: `Resumen - ${S.obra.nombre || ""}`, creator: "APU Abierto" });
+    return doc;
+  }
+
   const nombreArchivo = t => String(t || "tarjeta").normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 80) || "tarjeta";
-  return { crear, estimacionPDF, importeConLetra, letras, nombreArchivo };
+  return { crear, estimacionPDF, resumenPDF, importeConLetra, letras, nombreArchivo };
 })();
 if (typeof module !== "undefined") module.exports = PDFT;
 </script>
@@ -4287,7 +4418,7 @@ function estaVacio() { return !Object.keys(S.insumos).length && !Object.keys(S.c
    ===================================================================== */
 const TABS = [
   ["obras", "Obras"], ["inicio", "Inicio"], ["presupuesto", "Presupuesto"], ["revision", "Revisión"], ["tarjetas", "Tarjetas"], ["auxiliares", "Auxiliares"],
-  ["insumos", "Insumos"], ["manoobra", "Mano de obra"], ["referencia", "Precios CDMX"], ["factores", "Factores"], ["cambios", "Cambios al contrato"], ["estimaciones", "Estimaciones"], ["soporte", "Soporte de estimación"], ["inventario", "Inventario"], ["cotizaciones", "Cotizaciones"], ["plantillas", "Traer conceptos"], ["explosion", "Explosión de insumos"], ["parametros", "Parámetros"], ["datos", "Datos"],
+  ["insumos", "Insumos"], ["manoobra", "Mano de obra"], ["referencia", "Precios CDMX"], ["factores", "Factores"], ["cambios", "Cambios al contrato"], ["estimaciones", "Estimaciones"], ["soporte", "Soporte de estimación"], ["cotizaciones", "Cotizaciones"], ["plantillas", "Traer conceptos"], ["explosion", "Explosión de insumos"], ["parametros", "Parámetros"], ["datos", "Datos"],
 ];
 function ir(tab) { if (location.hash !== "#" + tab) location.hash = tab; else { UI.tab = tab; pinta(); } }
 const RUTAS_EXTRA = ["importar"];
@@ -5723,7 +5854,10 @@ async function procesaArchivos(lista) {
           return;
         }
         const hojas = wb.SheetNames.map(n => [n, X.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: null })]);
-        lecturas.push(...IMP.elegirHojas(hojas).map(L => (L.origen = f.name + " · " + L.origen.replace(/^Excel · /, "hoja "), L)));
+        // tarjetas; si el libro no trae ninguna, se prueba como presupuesto (catálogo con cantidades y P.U.)
+        let elegidas = IMP.elegirHojas(hojas);
+        if (!elegidas.some(L => L.analisis.some(x => x.renglones.length))) { const P = IMP.presupuestoDeHojas(hojas); if (P) elegidas = [P]; }
+        lecturas.push(...elegidas.map(L => (L.origen = f.name + " · " + L.origen.replace(/^Excel · /, "hoja "), L)));
       } else {
         throw new Error(f.name + ": usa archivos .xlsx, .xls, .xlsm, .pdf o .json");
       }
@@ -5763,7 +5897,7 @@ function vImportar() {
         h("div", null, h("b", { text: "Neodata en Excel" }), h("span", { text: "Tarjetas de análisis de precios unitarios (anexo E-3A-1) y análisis auxiliares o básicos (E-3A-2). Trae cuadrillas con su desglose y los % de mano de obra." })),
         h("div", null, h("b", { text: "Neodata en PDF" }), h("span", { text: "El PDF de “Análisis de precios unitarios” (Art. 45 RLOPySRM). Se lee el texto, no sirve un PDF escaneado." })),
         h("div", null, h("b", { text: "Tarjetas en PDF de tu Excel" }), h("span", { text: "Tarjetas con Código, Concepto, Unidad, P. Unitario, Op., Cantidad e Importe impresas desde Excel. Se recalcula cada una y se compara con su precio." })),
-        h("div", null, h("b", { text: "Presupuesto en PDF" }), h("span", { text: "Catálogo con Código, Concepto, Unidad, Cantidad, P. Unitario e Importe (Neodata, Opus o impreso desde Excel). Cada concepto entra con su precio sin desglose y el total se compara con el del documento." })),
+        h("div", null, h("b", { text: "Presupuesto en Excel o PDF" }), h("span", { text: "Catálogo con Código, Concepto, Unidad, Cantidad, P. Unitario e Importe (Neodata, Opus o tu propio Excel), con sus partidas. Cada concepto entra con su precio sin desglose y el total se compara con el del documento." })),
         h("div", null, h("b", { text: "Excel propio de tarjetas" }), h("span", { text: "Tarjetas una tras otra con Código, Concepto, Unidad, P. Unitario, Op., Cantidad e Importe, como una hoja TPU." })),
         h("div", null, h("b", { text: "Respaldo o plantilla" }), h("span", { text: "Un .json exportado de APU Abierto o la plantilla de Excel del generador en Python." }))),
       h("p", { class: "nota", text: "Los archivos se leen en tu navegador. Solo se guarda la obra que tú confirmes." }))));
@@ -5782,7 +5916,7 @@ function vistaPrevia(I) {
   };
   if (res.presupuesto && Object.keys(d.conceptos).length) return vistaPreviaPresupuesto(I, crear);
   if (!Object.keys(d.conceptos).length) return h("div", { class: "vacio" }, h("h2", { text: "No encontré tarjetas en estos archivos" }),
-    h("p", { text: "Revisa que sean tarjetas de análisis de precios unitarios de Neodata (Excel o PDF con texto), un presupuesto en PDF con columnas Código, Concepto, Unidad, Cantidad, P. Unitario e Importe, o un Excel con el mismo formato. Si el PDF salió de tu propio Excel, importa ese Excel: trae más información que el PDF." }),
+    h("p", { text: "Revisa que sean tarjetas de análisis de precios unitarios de Neodata (Excel o PDF con texto), un presupuesto en Excel o PDF con columnas Código, Concepto, Unidad, Cantidad, P. Unitario e Importe, o un Excel con el mismo formato. Si el PDF salió de tu propio Excel, importa ese Excel: trae más información que el PDF." }),
     res.avisos[0] ? h("p", { class: "nota", text: res.avisos[0] }) : null,
     h("button", { class: "btn primario", onclick: () => { UI.imp = { estado: "inicio" }; pinta(); }, text: "Elegir otros archivos" }));
   return h("div", { style: "display:grid;gap:16px" },
@@ -7068,7 +7202,7 @@ function icono(nombre) {
   return sp;
 }
 const BARRA = [["inicio", "Inicio"], ["presupuesto", "Presupuesto"], ["tarjetas", "Tarjetas"], ["estimaciones", "Estimaciones"]];
-const SECCIONES_MAS = [["obras", "Obras"], ["revision", "Revisión"], ["cambios", "Cambios al contrato"], ["soporte", "Soporte de estimación"], ["inventario", "Inventario"], ["cotizaciones", "Cotizaciones"], ["plantillas", "Traer conceptos"], ["referencia", "Precios CDMX"], ["factores", "Factores"], ["auxiliares", "Auxiliares"], ["insumos", "Insumos"], ["manoobra", "Mano de obra"], ["explosion", "Explosión de insumos"], ["parametros", "Parámetros"], ["datos", "Datos y respaldo"], ["importar", "Importar"]];
+const SECCIONES_MAS = [["obras", "Obras"], ["revision", "Revisión"], ["cambios", "Cambios al contrato"], ["soporte", "Soporte de estimación"], ["cotizaciones", "Cotizaciones"], ["plantillas", "Traer conceptos"], ["referencia", "Precios CDMX"], ["factores", "Factores"], ["auxiliares", "Auxiliares"], ["insumos", "Insumos"], ["manoobra", "Mano de obra"], ["explosion", "Explosión de insumos"], ["parametros", "Parámetros"], ["datos", "Datos y respaldo"], ["importar", "Importar"]];
 /* Encabezado de un detalle en el teléfono: volver a la lista y pasar al anterior o al siguiente sin regresar. */
 function navDetalle(items, idActual, etiqueta, alVolver, alElegir) {
   const i = items.findIndex(x => x.id === idActual);
@@ -7197,7 +7331,7 @@ function vInicio() {
     h("div", { class: "accesos" },
       tile("presupuesto", "Presupuesto"), tile("tarjetas", "Tarjetas"), tile("estimaciones", "Estimaciones"),
       tile("cambios", "Cambios"), tile("soporte", "Soporte"),
-      tile("inventario", "Inventario"), tile("cotizaciones", "Cotizaciones"),
+      tile("cotizaciones", "Cotizaciones"),
       tile("plantillas", "Traer conceptos"), tile("referencia", "Precios CDMX"), tile("revision", "Revisión")),
     h("div", { class: "acciones", style: "justify-content:center" }, h("button", { class: "btn", disabled: nCon ? null : true, onclick: resumenPDF, text: "Resumen en PDF para compartir" })),
     h("h2", { class: "sec", text: "Por revisar" }),
@@ -7604,7 +7738,7 @@ function vCambios() {
       h("thead", null, h("tr", null, h("th", { text: "Fecha" }), h("th", { text: "Tipo" }), h("th", { text: "Concepto" }), h("th", { class: "n", text: "Cantidad" }), h("th", { class: "n", text: "Monto" }), h("th", { text: "Oficio" }), h("th", { text: "Motivo" }))),
       h("tbody", null, hist.map(x => h("tr", null, h("td", { text: fechaCorta(x.fecha) }), h("td", { text: x.tipo }), h("td", { class: "desc" }, h("span", { class: "mono", text: x.c.clave + " " }), x.c.descripcion),
         h("td", { class: "n num", text: fmtCant2.format(x.cantidad || 0) }), h("td", { class: "n num", text: (x.tipo === "deductiva" ? "− " : "") + $$(x.monto) }), h("td", { text: x.oficio || "—" }), h("td", { class: "desc", text: x.nota || "—" })))))) : h("p", { class: "muted", style: "padding:6px 18px 18px", text: "Todavía no hay cambios registrados." }));
-  return h("div", null, encabezado("Cambios al contrato", "Registra aditivas, deductivas y conceptos fuera de catálogo con su oficio y fecha. La cantidad vigente se usa en el presupuesto, las estimaciones y el inventario."),
+  return h("div", null, encabezado("Cambios al contrato", "Registra aditivas, deductivas y conceptos fuera de catálogo con su oficio y fecha. La cantidad vigente se usa en el presupuesto y las estimaciones."),
     cifras, aviso, panelContrato, panelExtras, panelHist);
 }
 function exportaCambios(XLSX, R, hist) {
@@ -8253,77 +8387,13 @@ async function resumenPDF() {
   toast("Generando el resumen…");
   try {
     const jsPDF = await cargaJsPDF();
-    const doc = new jsPDF({ unit: "pt", format: "letter", orientation: "portrait", compress: true });
-    const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), m = 48;
-    const t = x => String(x ?? "").replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/–|—/g, "-");
-    const money = x => $$(x).replace(/ /g, " ");
-    const D = datosPrograma();
-    const { pu } = puMapa();
+    const { M, pu } = puMapa();
     const R = resumenCambios(Object.values(S.conceptos), c => pu.get(c.id));
-    const ests = estimacionesOrdenadas();
-    const estimado = D.realTotal;
-    const hayProg = D.items.some(i => i.semIni);
-    const progHoy = D.semHoy >= 1 && hayProg ? D.P.filas[Math.min(D.semHoy, D.semanas) - 1]?.pct || 0 : null;
-    const empresa = S.obra.empresa || Store.ajustes?.empresa || "";
-    // Encabezado
-    doc.setFillColor(255, 212, 0); doc.rect(0, 0, W, 8, "F");
-    doc.setTextColor(0); doc.setFont("helvetica", "bold"); doc.setFontSize(9); doc.text(t(empresa).toUpperCase(), m, 34);
-    doc.setFontSize(18); doc.text(doc.splitTextToSize(t(S.obra.nombre || "Obra"), W - 2 * m).slice(0, 2), m, 58);
-    doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.setTextColor(90);
-    doc.text(t([S.obra.municipio, "Resumen al " + fechaCorta(hoy())].filter(Boolean).join(" · ")), m, 94);
-    // Cifras
-    const tarjetas = [["Monto vigente", money(R.vigente)], ["Estimado a la fecha", money(estimado)], ["Avance financiero", R.vigente ? (estimado / R.vigente * 100).toFixed(1) + " %" : "-"], ["Programado a hoy", progHoy === null ? "-" : (progHoy * 100).toFixed(1) + " %"]];
-    const cw = (W - 2 * m - 3 * 10) / 4;
-    tarjetas.forEach(([a, b], i) => {
-      const x = m + i * (cw + 10);
-      doc.setFillColor(i === 0 ? 255 : 244, i === 0 ? 212 : 244, i === 0 ? 0 : 245); doc.roundedRect(x, 110, cw, 52, 8, 8, "F");
-      doc.setTextColor(60); doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); doc.text(a.toUpperCase(), x + 8, 125);
-      doc.setTextColor(0); doc.setFont("helvetica", "bold"); doc.setFontSize(i < 2 ? 10.5 : 14); doc.text(b, x + 8, 148);
-    });
-    // Curva S dibujada a mano
-    let y = 190;
-    doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.setTextColor(0); doc.text("Curva S", m, y); y += 10;
-    if (hayProg) {
-      const gx = m + 30, gy = y + 6, gw = W - 2 * m - 36, gh = 170;
-      doc.setDrawColor(215); doc.setLineWidth(0.5); doc.setFontSize(7); doc.setTextColor(120);
-      [0, .25, .5, .75, 1].forEach(p => { const yy = gy + gh * (1 - p); doc.line(gx, yy, gx + gw, yy); doc.text(Math.round(p * 100) + "%", gx - 5, yy + 2.5, { align: "right" }); });
-      const n = D.semanas, bw = gw / n, maxM = Math.max(1, ...D.P.filas.map(f => f.monto));
-      doc.setFillColor(232, 232, 235);
-      D.P.filas.forEach((f, i) => { const bh = gh * 0.5 * f.monto / maxM; doc.rect(gx + bw * i + bw * 0.2, gy + gh - bh, bw * 0.6, bh, "F"); });
-      const px = i => gx + bw * i + bw / 2, py = p => gy + gh * (1 - p);
-      doc.setDrawColor(0); doc.setLineWidth(1.2); doc.setLineDashPattern([4, 3], 0);
-      D.P.filas.forEach((f, i) => { if (i) doc.line(px(i - 1), py(D.P.filas[i - 1].pct), px(i), py(f.pct)); });
-      doc.setLineDashPattern([], 0);
-      let ac = 0; const rp = D.real.map(v => { ac += v; return D.P.total ? ac / D.P.total : 0; }), corte = semanaCorte(D.real);
-      doc.setDrawColor(255, 212, 0); doc.setLineWidth(2.6);
-      for (let i = 1; i < corte; i++) doc.line(px(i - 1), py(rp[i - 1]), px(i), py(rp[i]));
-      doc.setFillColor(255, 212, 0); doc.setDrawColor(0); doc.setLineWidth(0.6);
-      for (let i = 0; i < corte; i++) doc.circle(px(i), py(rp[i]), 2.6, "FD");
-      doc.setTextColor(120); doc.setFontSize(7);
-      const paso = Math.max(1, Math.ceil(n / 12)); D.P.filas.forEach((f, i) => { if (i % paso === 0) doc.text("S" + f.sem, px(i), gy + gh + 11, { align: "center" }); });
-      y = gy + gh + 28;
-      doc.setFontSize(7.5); doc.setTextColor(60); doc.setLineWidth(1.2); doc.setDrawColor(0); doc.setLineDashPattern([4, 3], 0); doc.line(gx, y, gx + 20, y); doc.setLineDashPattern([], 0); doc.text("Programado", gx + 26, y + 2.5);
-      doc.setDrawColor(255, 212, 0); doc.setLineWidth(2.6); doc.line(gx + 100, y, gx + 120, y); doc.text("Real (estimado)", gx + 126, y + 2.5);
-      y += 22;
-    } else { doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.setTextColor(90); doc.text("Sin programa de obra capturado.", m, y + 14); y += 34; }
-    // Estimaciones y cambios
-    doc.autoTable({
-      startY: y, margin: { left: m, right: m }, theme: "plain",
-      head: [["Estimación", "Periodo", "Importe", "Acumulado"]],
-      body: (() => { let ac = 0; const M2 = crearMotor(S); return importeEstimaciones(M2).map(x => { ac += 0; return [x.e.numero, `${fechaCorta(x.e.inicio)} - ${fechaCorta(x.e.fin)}`, money(x.imp), money(x.acumulado)]; }); })(),
-      styles: { fontSize: 8, cellPadding: 4, textColor: 0 }, headStyles: { fontStyle: "bold", fillColor: [244, 244, 245] }, columnStyles: { 2: { halign: "right" }, 3: { halign: "right" } },
-    });
-    y = (doc.lastAutoTable ? doc.lastAutoTable.finalY : y) + 20;
-    if (!ests.length) { doc.setFontSize(9); doc.setFont("helvetica", "normal"); doc.setTextColor(90); doc.text("Aún no hay estimaciones.", m, y - 6); y += 14; }
-    if (y > H - 130) { doc.addPage(); y = 60; }
-    doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.setTextColor(0); doc.text("Cambios al contrato", m, y); y += 6;
-    doc.autoTable({
-      startY: y, margin: { left: m, right: m }, theme: "plain", showHead: false,
-      body: [["Contrato original", money(R.original)], ["Aditivas", "+ " + money(R.aditivas)], ["Deductivas", "- " + money(R.deductivas)], ["Extraordinarios autorizados", "+ " + money(R.extras)], ["Monto vigente", money(R.vigente)]],
-      styles: { fontSize: 9, cellPadding: 3.5, textColor: 0 }, columnStyles: { 1: { halign: "right", fontStyle: "bold" } },
-    });
-    doc.setFont("helvetica", "normal"); doc.setFontSize(7); doc.setTextColor(120);
-    doc.text("Calculado con APU Abierto · Herramienta libre de ingeniería de costos. Importes antes de IVA.", m, H - 28);
+    const imps = importeEstimaciones(M);
+    const estimado = imps.reduce((a, x) => a + x.imp, 0);
+    // mismo formato que las estimaciones: membrete, franja de título, tablas con bordes y firmas
+    const doc = PDFT.resumenPDF(jsPDF, S, { fecha: hoy(), vigente: R.vigente, estimado, cambios: R,
+      estimaciones: imps.map(x => ({ numero: x.e.numero, inicio: x.e.inicio, fin: x.e.fin, imp: x.imp, acumulado: x.acumulado })) }, { ajustes: Store.ajustes, firmas: firmasObra() });
     await guardaArchivo("resumen_" + nombreBase() + "_" + hoy() + ".pdf", new Blob([doc.output("arraybuffer")], { type: "application/pdf" }));
   } catch (e) { console.error(e); toast("No se pudo generar el resumen: " + (e.message || e), true); }
 }
@@ -8519,7 +8589,7 @@ function avisoBorrador(con) {
    ===================================================================== */
 const GRUPOS = [
   ["presupuesto", "Presupuesto", ["presupuesto", "revision", "tarjetas", "insumos", "manoobra", "auxiliares", "explosion", "referencia", "cotizaciones", "plantillas", "factores"]],
-  ["control", "Control de obra", ["cambios", "estimaciones", "soporte", "inventario"]],
+  ["control", "Control de obra", ["cambios", "estimaciones", "soporte"]],
   ["ajustes", "Ajustes", ["parametros", "datos"]],
 ];
 UI.ultimoDe = {};
