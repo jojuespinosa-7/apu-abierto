@@ -88,3 +88,18 @@ test("revisión: herramienta menor cobrada en Parámetros y en la tarjeta", () =
   S.obra.herramientaMenor = 0;
   assert.ok(!L.revisaObra(S, L.crearMotor).problemas.some(x => x.id === "pct-doble"));
 });
+
+test("un extraordinario sin autorizar no entra a la estimación", () => {
+  const { S, id } = obra();
+  const ex = { id: "cx", clave: "EXT-01", descripcion: "Extra", unidad: "m3", partida: "EXTRAORDINARIOS", cantidadObra: 0,
+    comps: S.conceptos[id("EXC-01")].comps, extra: { autorizado: false, cantidadSol: 5 } };
+  S.conceptos.cx = ex;
+  const e = { id: "e1", numero: 1, cantidades: { cx: 5, [id("EXC-01")]: 1 } };
+  S.estimaciones.e1 = e;
+  const c = L.calculaEstimacionDe(S, e);
+  assert.ok(!c.filas.some(f => f.con.id === "cx"));
+  assert.ok(Math.abs(c.resumen.importe - 231.33) < 0.005);
+  assert.ok(L.revisaObra(S, L.crearMotor).problemas.some(p => p.id === "estimado-sin-autorizar"));
+  ex.extra.autorizado = true; ex.cantidadObra = 5;
+  assert.ok(L.calculaEstimacionDe(S, e).resumen.importe > 231.33 * 5);
+});
