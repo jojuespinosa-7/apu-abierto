@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="APU Abierto">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%232c2c31'/%3E%3Cstop offset='1' stop-color='%230b0b0d'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='15' fill='url%28%23g%29'/%3E%3Crect x='.5' y='.5' width='63' height='63' rx='14.5' fill='none' stroke='%23fff' stroke-opacity='.14'/%3E%3Crect x='12' y='26' width='14' height='14' rx='3' fill='%23fafafa'/%3E%3Crect x='12' y='43' width='14' height='14' rx='3' fill='%23fafafa'/%3E%3Crect x='29' y='43' width='14' height='14' rx='3' fill='%23fafafa'/%3E%3Crect x='34' y='9' width='18' height='18' rx='3.5' fill='%23F97316'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%2326262B'/%3E%3Cstop offset='1' stop-color='%2309090B'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='512' height='512' rx='116' fill='url%28%23g%29'/%3E%3Crect x='3' y='3' width='506' height='506' rx='113' fill='none' stroke='%23fff' stroke-opacity='.12' stroke-width='6'/%3E%3Cpath d='M256 104L404 408H344L256 222L168 408H108Z' fill='%23FAFAFA'/%3E%3Cpath d='M150 336L362 276' stroke='%23F97316' stroke-width='40' stroke-linecap='round'/%3E%3C/svg%3E">
 <meta name="theme-color" content="#09090B">
 <meta name="claude:search" content="Herramienta de código abierto para armar tarjetas de análisis de precios unitarios de obra: insumos, auxiliares, cuadrillas, presupuesto, estimaciones y programa. Se usa en la computadora o el celular, con pestañas en escritorio, barra inferior y hojas deslizables en el teléfono, avisos apilados y cifras animadas, en un estilo de plano de obra blanco y negro con acento naranja. Parecido a Neodata u Opus para presupuestos de construcción.">
 <meta name="claude:search" content="Herramienta de precios unitarios para construcción, al estilo de Opus o Neodata: catálogo de insumos, auxiliares y cuadrillas, tarjetas de análisis de precio unitario, presupuesto por partida y estimaciones con su carátula. Funciona en computadora y en celular, con barra inferior, botón flotante para agregar y tarjetas que se recalculan al cambiar un precio. Fondo blanco o negro con amarillo como único color de acento.">
@@ -1200,7 +1200,7 @@ a.clave, .enlace, .num.cambiado { text-decoration-color: color-mix(in srgb, var(
 /* cifras, claves y fórmulas en monoespaciada con dígitos tabulares: los números no bailan al cambiar */
 .num, .mono, .cifra div, .pu-caja div, .hero-total b, .hero-stats b, .pu-flota b, .lista .k, a.clave, td.n, input.dato, .caratula2, .rev-pill b, number-flow { font-family: var(--f-mono); font-variant-numeric: tabular-nums; }
 .cifra div, .pu-caja div, .hero-total b, .hero-stats b { letter-spacing: -.03em; font-weight: 600; }
-/* logotipo: la matriz desfasada + APU/abierto */
+/* logotipo: la A con travesaño + APU/abierto */
 .marca { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 10px; align-items: center; }
 .marca .iso { grid-row: 1 / span 2; width: 30px; height: 30px; color: var(--ink); flex: none; }
 .marca b { font-family: var(--f-ui); font-weight: 700; letter-spacing: -.03em; line-height: 1.05; }
@@ -1609,9 +1609,52 @@ select option, select optgroup { background-color: #FFFFFF; color: #09090B; }
 @media (max-width: 720px) { .guardado.sinsenal span { display: inline; } }
 </style>
 
+<!-- pantalla de carga: aparece la A y la barra naranja cae como bisagra -->
+<style>
+#splash { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; background: #09090B; transition: opacity .35s ease; }
+#splash.fuera { opacity: 0; pointer-events: none; }
+#splash .sp-caja { display: flex; flex-direction: column; align-items: center; gap: 18px; font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+#splash .sp-logo { width: 120px; height: 120px; overflow: visible; }
+#splash .sp-a { opacity: 0; transform-box: fill-box; transform-origin: 50% 100%; animation: sp-a .45s cubic-bezier(.2,.8,.2,1) .15s forwards; }
+#splash .sp-barra { opacity: 0; transform-box: fill-box; transform-origin: 0% 50%; transform: rotate(-95deg); animation: sp-bisagra .75s .6s forwards; }
+#splash .sp-txt { display: flex; overflow: hidden; padding: 4px 2px; font-size: 30px; line-height: 1; letter-spacing: -.03em; color: #FAFAFA; }
+#splash .sp-txt b, #splash .sp-txt i { display: inline-block; animation: sp-sube .4s cubic-bezier(.2,.8,.2,1) both; }
+#splash .sp-txt b { font-weight: 700; animation-delay: 1.25s; }
+#splash .sp-txt i { font-style: normal; font-weight: 400; animation-delay: 1.45s; }
+#splash .sp-txt span { display: inline-block; margin: 0 .03em; color: #F97316; animation: sp-raya .4s cubic-bezier(.2,.9,.3,1.3) 1.35s both; }
+#splash .sp-sub { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: #71717A; animation: sp-fade .4s ease 1.65s both; }
+@keyframes sp-a { from { opacity: 0; transform: translateY(18%) scale(.9); } to { opacity: 1; transform: none; } }
+@keyframes sp-bisagra {
+  0% { opacity: 1; transform: rotate(-95deg); animation-timing-function: cubic-bezier(.55,0,1,.6); }
+  55% { transform: rotate(8deg); animation-timing-function: ease-out; }
+  72% { transform: rotate(-6deg); animation-timing-function: ease-in-out; }
+  86% { transform: rotate(2.5deg); }
+  100% { opacity: 1; transform: rotate(0deg); } }
+@keyframes sp-sube { from { transform: translateY(110%); opacity: 0; } }
+@keyframes sp-raya { from { transform: scaleY(0) rotate(30deg); opacity: 0; } }
+@keyframes sp-fade { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #splash *, #splash { animation: none !important; transition: none !important; } #splash .sp-a, #splash .sp-barra { opacity: 1; transform: none; } }
+/* logotipo del encabezado: solo la A y la barra, sin cuadro */
+header .marca .iso { background: none; border: 0; box-shadow: none; padding: 0; border-radius: 0; color: var(--ink); }
+</style>
+<div id="splash" role="status" aria-label="Cargando APU Abierto"><div class="sp-caja">
+<svg class="sp-logo" viewBox="84 84 344 344" aria-hidden="true"><path class="sp-a" d="M256 104L404 408H344L256 222L168 408H108Z" fill="#FAFAFA"/><g transform="translate(150 336) rotate(-15.8)"><path class="sp-barra" d="M0 0H220" stroke="#F97316" stroke-width="40" stroke-linecap="round" fill="none"/></g></svg>
+<div class="sp-txt"><b>APU</b><span>/</span><i>abierto</i></div>
+<div class="sp-sub">Precios unitarios</div></div></div>
+<script>
+(function () {
+  var t0 = Date.now(), quieto = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches, min = quieto ? 400 : 2500;
+  function quita() { var s = document.getElementById("splash"); if (!s || s.classList.contains("fuera")) return; s.classList.add("fuera"); setTimeout(function () { s.remove(); }, 400); }
+  function listo() { setTimeout(quita, Math.max(0, min - (Date.now() - t0))); }
+  if (document.readyState === "complete") listo(); else window.addEventListener("load", listo);
+  setTimeout(quita, 4500);
+  document.getElementById("splash").addEventListener("click", quita);
+})();
+</script>
+
 <header class="titulo">
   <div class="wrap">
-    <div class="marca"><svg class="iso" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="11" width="8.5" height="8.5" rx="1.6" fill="currentColor"/><rect x="3" y="21.5" width="8.5" height="8.5" rx="1.6" fill="currentColor"/><rect x="13.5" y="21.5" width="8.5" height="8.5" rx="1.6" fill="currentColor"/><rect x="17" y="3" width="10" height="10" rx="1.8" fill="#F97316"/></svg><b>APU<span>/</span><i>abierto</i></b><small>Precios unitarios</small></div>
+    <div class="marca"><svg class="iso" viewBox="84 84 344 344" aria-hidden="true"><path d="M256 104L404 408H344L256 222L168 408H108Z" fill="currentColor"/><path d="M150 336L362 276" stroke="#F97316" stroke-width="40" stroke-linecap="round" fill="none"/></svg><b>APU<span>/</span><i>abierto</i></b><small>Precios unitarios</small></div>
     <div class="celdas">
       <div class="celda obra"><label>Obra</label><div id="t-obra">Sin nombre</div></div>
       <div class="celda"><label>Fecha</label><div id="t-fecha">—</div></div>
@@ -4622,14 +4665,8 @@ const FICHA = (() => {
     if (g.roundRect) g.roundRect(x, y, w, hh, r); else g.rect(x, y, w, hh);
     g.fill();
   }
-  /* La matriz desfasada de APU/abierto (viewBox 32). */
-  function iso(g, x, y, tam) {
-    const k = tam / 32;
-    rect(g, x + 3 * k, y + 11 * k, 8.5 * k, 8.5 * k, 1.6 * k, TINTA);
-    rect(g, x + 3 * k, y + 21.5 * k, 8.5 * k, 8.5 * k, 1.6 * k, TINTA);
-    rect(g, x + 13.5 * k, y + 21.5 * k, 8.5 * k, 8.5 * k, 1.6 * k, TINTA);
-    rect(g, x + 17 * k, y + 3 * k, 10 * k, 10 * k, 1.8 * k, NARANJA);
-  }
+  /* El logo de APU/abierto: la A con travesaño naranja. */
+  function iso(g, x, y, tam) { dibujaLogoA(g, x, y, tam, TINTA); }
   function marcaAPU(g, xDer, y) {
     f(g, 700, 22); const wA = g.measureText("APU").width;
     f(g, 400, 22); const wS = g.measureText("/").width, wB = g.measureText("abierto").width;
@@ -7139,6 +7176,15 @@ function ubicacionGPS() {
   });
 }
 const cargaImg = src => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error("No pude leer la imagen")); i.src = src; });
+/* Logo de APU Abierto (la A blanca o tinta con la barra naranja) en un lienzo, en un cuadro de lado tam. */
+function dibujaLogoA(g, x, y, tam, colorA) {
+  const k = tam / 344;
+  g.save(); g.translate(x, y); g.scale(k, k); g.translate(-84, -84);
+  g.fillStyle = colorA; g.fill(new Path2D("M256 104L404 408H344L256 222L168 408H108Z"));
+  g.strokeStyle = "#F97316"; g.lineWidth = 40; g.lineCap = "round";
+  g.beginPath(); g.moveTo(150, 336); g.lineTo(362, 276); g.stroke();
+  g.restore();
+}
 /* Dibuja la banda técnica al pie de la foto: logo, concepto, medición, fecha y hora, ubicación y obra. */
 function dibujaMarcaAgua(cx, w, hh, m, logo) {
   const s = Math.max(11, Math.round(Math.min(w, hh * 1.4) * 0.026));
@@ -7154,10 +7200,8 @@ function dibujaMarcaAgua(cx, w, hh, m, logo) {
     cx.fillStyle = "#fff"; cx.fillRect(pad - 3, y0 + (alto - lh) / 2 - 3, lw + 6, lh + 6);
     cx.drawImage(logo, pad, y0 + (alto - lh) / 2, lw, lh); xT = pad + lw + pad;
   } else {
-    /* matriz desfasada de APU Abierto */
-    const b = lado * 0.42, g = lado * 0.12, lx = pad, ly = y0 + (alto - lado) / 2 + b * 0.18;
-    cx.fillStyle = "#FAFAFA"; cx.fillRect(lx, ly, b, b); cx.fillRect(lx, ly + b + g, b, b); cx.fillRect(lx + b + g, ly + b + g, b, b);
-    cx.fillStyle = "#F97316"; cx.fillRect(lx + b + g + b * 0.18, ly - b * 0.18, b, b);
+    /* logo de APU Abierto: la A con travesaño */
+    dibujaLogoA(cx, pad, y0 + (alto - lado) / 2, lado, "#FAFAFA");
     xT = pad + lado + pad;
   }
   cx.textBaseline = "top";
