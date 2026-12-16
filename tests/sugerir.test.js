@@ -63,3 +63,33 @@ test("un borrador IA sin revisar es error en Revisión", () => {
   delete c.borradorIA;
   assert.ok(!L.revisaObra(S, L.crearMotor).problemas.some(p => p.id === "borrador-ia"));
 });
+
+test("Claude: el mensaje lleva el concepto, tarjetas parecidas y el catálogo", () => {
+  const L2 = cargar(["sugPromptIA", "datosEjemplo"]);
+  const p = L2.sugPromptIA(L2.datosEjemplo(), "Losa de concreto f'c=250", "m3");
+  assert.match(p.user, /Concepto: Losa de concreto/);
+  assert.match(p.user, /LOS-01 \(m3\)/);           // ejemplo propio
+  assert.match(p.user, /CEM-01 \| MAT \| t \| Cemento/);
+  assert.match(p.user, /CUA-02 \| CUADRILLA/);
+  assert.match(p.system, /herramienta menor/);
+});
+
+test("Claude: la respuesta se liga al catálogo por clave y lo demás sale nuevo", () => {
+  const L2 = cargar(["sugDeRespuestaIA", "datosEjemplo"]);
+  const S = L2.datosEjemplo();
+  const op = L2.sugDeRespuestaIA(S, { notas: "Supone acarreo a 20 m.", lineas: [
+    { seccion: "MAT", clave: "cem-01", descripcion: "Cemento", unidad: "t", cantidad: 0.02, rendimiento: 0 },
+    { seccion: "MO", clave: "CUA-01", descripcion: "Cuadrilla", unidad: "jor", cantidad: 0, rendimiento: 12 },
+    { seccion: "EQ", clave: "", descripcion: "Cortadora de disco", unidad: "hr", cantidad: 0, rendimiento: 4 },
+    { seccion: "MAT", clave: "", descripcion: "Malla electrosoldada 6x6-10/10", unidad: "m2", cantidad: 1.1, rendimiento: 0 },
+    { seccion: "MAT", clave: "ARE-01", descripcion: "Arena", unidad: "m3", cantidad: 0, rendimiento: 0 },
+  ] });
+  assert.equal(op.fuente, "ia");
+  assert.equal(op.detalle, "Supone acarreo a 20 m.");
+  assert.equal(op.lineas.length, 4);                // la de cantidad 0 se descarta
+  const [cem, cua, cort, malla] = op.lineas;
+  assert.equal(S.insumos[cem.ref].clave, "CEM-01"); assert.equal(cem.cantidad, 0.02);
+  assert.equal(cua.tipo, "a"); assert.equal(S.auxiliares[cua.ref].clave, "CUA-01"); assert.equal(cua.rendimiento, 12);
+  assert.equal(cort.nuevo.tipo, "EQ"); assert.equal(cort.rendimiento, 4);
+  assert.equal(malla.nuevo.unidad, "m2"); assert.equal(malla.cantidad, 1.1);
+});

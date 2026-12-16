@@ -1263,6 +1263,11 @@ input.dato:focus, input.campo:focus, select.campo:focus, textarea.campo:focus { 
 .sug-tag { margin-left: 6px; font-size: 12px; color: var(--ia); white-space: nowrap; }
 .t-sug { width: 100%; font-size: 14px; }
 .t-sug td, .t-sug th { padding: 4px 6px; }
+.sug-ia { padding: 10px 12px; border: 1px dashed var(--line); border-radius: 12px; }
+.sug-ia summary { cursor: pointer; font-weight: 600; }
+.sug-ia .campo { flex: 1; min-width: 180px; }
+.btn.ia { border-style: dashed !important; border-color: var(--ia) !important; color: var(--ia); }
+.oculto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 @media (max-width: 520px) { .t-sug th:nth-child(4), .t-sug td:nth-child(4) { display: none; } .t-sug { font-size: 13px; } }
 /* ====================== 7 reglas de UI: la luz viene de arriba, gris primero, el doble de aire ====================== */
 :root { --luz: inset 0 1px 0 rgba(255,255,255,.6); --sombra: 0 1px 2px rgba(9,9,11,.06), 0 1px 1px rgba(9,9,11,.03); --sombra-md: 0 8px 24px -6px rgba(9,9,11,.14), 0 2px 6px rgba(9,9,11,.06); }
@@ -2916,7 +2921,74 @@ function sugiereTarjeta(S, descripcion, unidad, opc = {}) {
   }
   return opciones.slice(0, max);
 }
-if (typeof module !== "undefined") module.exports = { sugiereTarjeta, sugLineas, sugFactor, sugParametros, SUG_PLANTILLAS };
+/* ---------- Claude (opcional, con la clave del usuario) ----------
+   La respuesta llega como JSON con este esquema (salida estructurada) y se liga al catálogo por clave. */
+const SUG_IA_ESQUEMA = {
+  type: "object", additionalProperties: false, required: ["lineas", "notas"],
+  properties: {
+    notas: { type: "string" },
+    lineas: { type: "array", items: { type: "object", additionalProperties: false,
+      required: ["seccion", "clave", "descripcion", "unidad", "cantidad", "rendimiento"],
+      properties: {
+        seccion: { type: "string", enum: ["MAT", "MO", "EQ"] },
+        clave: { type: "string" }, descripcion: { type: "string" }, unidad: { type: "string" },
+        cantidad: { type: "number" }, rendimiento: { type: "number" } } } },
+  },
+};
+const SUG_IA_SISTEMA = `Eres ingeniero de costos en México y armas tarjetas de análisis de precios unitarios para obra pública (Reglamento de la Ley de Obras Públicas y Servicios Relacionados con las Mismas).
+Te dan un concepto, su unidad y el catálogo de insumos y auxiliares del usuario. Propón los componentes de la tarjeta por UNA unidad del concepto.
+Reglas:
+- Usa un renglón del catálogo siempre que sea el mismo insumo, cuadrilla o auxiliar: escribe su clave exacta y su unidad del catálogo.
+- Si falta algo indispensable en el catálogo, deja la clave vacía y escribe una descripción técnica corta y su unidad (t, kg, m3, m2, m, pza, lt, jor, hr…).
+- Materiales y auxiliares (mezclas, concretos): llena "cantidad" por unidad del concepto, con desperdicio incluido; "rendimiento" en 0.
+- Mano de obra, cuadrillas y equipo: llena "rendimiento" en unidades del concepto por jornada (jor) u hora (hr) del insumo; "cantidad" en 0.
+- Una cuadrilla del catálogo va en un solo renglón; si no hay cuadrilla, pon a cada oficio con su propio rendimiento (rendimiento de la cuadrilla entre el número de personas de ese oficio).
+- No incluyas herramienta menor ni equipo de seguridad: la app ya los cobra como porcentaje de la mano de obra.
+- Usa rendimientos y consumos típicos de la práctica mexicana; si el usuario tiene tarjetas parecidas, respeta su criterio.
+- En "notas" escribe en una o dos frases los supuestos que el usuario debe revisar (espesores, tipo de material, acarreos).`;
+
+/* Texto que se manda a Claude: concepto, tarjetas parecidas del usuario y su catálogo (hasta 800 renglones). */
+function sugPromptIA(S, descripcion, unidad) {
+  const ins = Object.values(S.insumos || {}).sort((a, b) => String(a.clave).localeCompare(String(b.clave), "es", { numeric: true }));
+  const aux = Object.values(S.auxiliares || {}).sort((a, b) => String(a.clave).localeCompare(String(b.clave), "es", { numeric: true }));
+  const fila = (x, t) => `${x.clave} | ${t} | ${x.unidad || ""} | ${String(x.descripcion || "").replace(/\s+/g, " ").slice(0, 120)}`;
+  const cat = [...aux.map(x => fila(x, x.tipo === "CUADRILLA" ? "CUADRILLA" : "AUXILIAR")), ...ins.map(x => fila(x, x.tipo))].slice(0, 800);
+  const ejemplos = sugiereTarjeta(S, descripcion, unidad).filter(o => o.fuente === "obra").map(o => {
+    const c = S.conceptos[o.id.slice(5)];
+    const lin = (c.comps || []).filter(x => x.tipo !== "p").map(x => {
+      const it = x.tipo === "i" ? S.insumos[x.ref] : S.auxiliares[x.ref];
+      return it ? `  ${it.clave} ${Number(x.rendimiento) > 0 ? "rendimiento " + x.rendimiento : "cantidad " + x.cantidad}` : null;
+    }).filter(Boolean);
+    return `${c.clave} (${c.unidad}): ${String(c.descripcion).slice(0, 160)}\n${lin.join("\n")}`;
+  });
+  const user = `Concepto: ${descripcion}\nUnidad: ${unidad}\n\n` +
+    (ejemplos.length ? `Tarjetas parecidas del usuario:\n${ejemplos.join("\n\n")}\n\n` : "") +
+    `Catálogo (clave | tipo | unidad | descripción):\n${cat.join("\n") || "(vacío)"}`;
+  return { system: SUG_IA_SISTEMA, user };
+}
+
+/* Respuesta de Claude → opción de tarjeta. Lo que no está en el catálogo queda como insumo nuevo. */
+function sugDeRespuestaIA(S, r) {
+  const porClave = new Map();
+  for (const x of Object.values(S.auxiliares || {})) porClave.set(String(x.clave).trim().toLowerCase(), { tipo: "a", x });
+  for (const x of Object.values(S.insumos || {})) porClave.set(String(x.clave).trim().toLowerCase(), { tipo: "i", x });
+  const lineas = [];
+  for (const l of (r && r.lineas) || []) {
+    const q = Number(l.cantidad) > 0 ? Number(l.cantidad) : 0, rend = Number(l.rendimiento) > 0 ? Number(l.rendimiento) : 0;
+    if (!q && !rend) continue;
+    const m = porClave.get(String(l.clave || "").trim().toLowerCase());
+    const seccion = ["MAT", "MO", "EQ"].includes(l.seccion) ? l.seccion : "MAT";
+    const porRend = m ? (m.tipo === "i" ? m.x.tipo !== "MAT" : m.x.tipo === "CUADRILLA") : seccion !== "MAT";
+    const out = { seccion, tipo: m ? m.tipo : "i", texto: l.descripcion || "", cantidad: null, rendimiento: null };
+    if (m) out.ref = m.x.id;
+    else out.nuevo = { descripcion: String(l.descripcion || "Insumo sugerido").slice(0, 200), unidad: String(l.unidad || "pza").slice(0, 12), tipo: seccion };
+    if (porRend) out.rendimiento = rend || +(1 / q).toPrecision(6);
+    else out.cantidad = q || +(1 / rend).toPrecision(6);
+    lineas.push(out);
+  }
+  return { id: "ia", fuente: "ia", titulo: "Claude (IA)", detalle: String((r && r.notas) || "").slice(0, 400), score: 0.9, lineas };
+}
+if (typeof module !== "undefined") module.exports = { sugiereTarjeta, sugLineas, sugFactor, sugParametros, SUG_PLANTILLAS, sugPromptIA, sugDeRespuestaIA, SUG_IA_ESQUEMA };
 </script>
 
 <script id="tabulador" type="text/plain">
@@ -8055,23 +8127,90 @@ function creaBorrador(desc, unidad, op) {
   ir("tarjetas");
   toast(`Borrador ${con.clave} creado` + (nuevos ? ` con ${nuevos} insumo(s) nuevo(s) sin precio` : "") + ". Revísalo antes de usarlo.", false, d);
 }
+/* Claude con la clave del usuario: la clave vive solo en este navegador y la llamada va directo a Anthropic. */
+const IA_SDK = "https://cdn.jsdelivr.net/npm/@anthropic-ai/sdk@1.21.0/+esm";
+const IA_MODELO = "claude-opus-5-5";
+const claveIA = {
+  lee() { try { return localStorage.getItem("apu-claude-clave") || ""; } catch { return ""; } },
+  pon(v) { try { localStorage.setItem("apu-claude-clave", v); } catch {} },
+  quita() { try { localStorage.removeItem("apu-claude-clave"); } catch {} },
+};
+async function pideAClaude(desc, unidad) {
+  let Anthropic;
+  try { ({ default: Anthropic } = await import(IA_SDK)); } catch { throw new Error("No se pudo cargar la librería de Claude. Revisa tu conexión."); }
+  const client = new Anthropic({ apiKey: claveIA.lee(), dangerouslyAllowBrowser: true });
+  const p = sugPromptIA(S, desc, unidad);
+  let r;
+  try {
+    r = await client.beta.messages.create({
+      model: IA_MODELO, max_tokens: 16000,
+      betas: ["server-side-fallback-2026-07-01"], fallbacks: "default",
+      output_config: { effort: "medium", format: { type: "json_schema", schema: SUG_IA_ESQUEMA } },
+      system: p.system, messages: [{ role: "user", content: p.user }],
+    });
+  } catch (e) {
+    if (e instanceof Anthropic.AuthenticationError) throw new Error("La clave no es válida. Revísala en console.anthropic.com.");
+    if (e instanceof Anthropic.PermissionDeniedError) throw new Error("Tu clave no tiene permiso para este modelo.");
+    if (e instanceof Anthropic.RateLimitError) throw new Error("Demasiadas solicitudes o sin saldo en tu cuenta de Anthropic. Intenta en un momento.");
+    if (e instanceof Anthropic.APIConnectionError) throw new Error("Sin conexión con Anthropic.");
+    if (e instanceof Anthropic.APIError) throw new Error("Error de la API de Claude (" + e.status + "): " + e.message);
+    throw e;
+  }
+  if (r.stop_reason === "refusal") throw new Error("Claude no respondió esta solicitud. Prueba con otra descripción.");
+  if (r.stop_reason === "max_tokens") throw new Error("La respuesta de Claude quedó incompleta. Intenta de nuevo.");
+  const txt = r.content.find(b => b.type === "text")?.text;
+  let json; try { json = JSON.parse(txt); } catch { throw new Error("Claude respondió en un formato que no entendí. Intenta de nuevo."); }
+  const op = sugDeRespuestaIA(S, json);
+  if (!op.lineas.length) throw new Error("Claude no propuso componentes para este concepto.");
+  return op;
+}
 function ventanaSugerir() {
   const cerrar = () => capa.remove();
   const desc = h("textarea", { class: "campo", id: "sug-desc", rows: "3", placeholder: "Ej. Firme de concreto f'c=150 kg/cm² de 10 cm de espesor, acabado pulido" });
   const unidad = h("input", { class: "campo", id: "sug-unidad", value: "m2", style: "max-width:120px" });
   const res = h("div", { class: "sug-res", "aria-live": "polite" });
+  const iaCaja = h("div", { class: "sug-ia" });
+  let ultimo = null;
+  const lee = () => { const t = desc.value.trim(), u = unidad.value.trim(); if (!t) { toast("Describe el concepto", true); desc.focus(); return null; } return { t, u }; };
+  const tarjetaOp = (op, t, u) => h("section", { class: "sug-op" },
+    h("div", { class: "sug-cab" }, h("span", { class: "chip ia", text: "Borrador IA" }), h("b", { text: op.titulo }),
+      h("span", { class: "muted", text: op.fuente === "obra" ? Math.round(op.score * 100) + " % parecida" : "" })),
+    op.detalle ? h("p", { class: "nota", text: op.detalle }) : null,
+    tablaSugerida(op),
+    h("div", { class: "acciones", style: "justify-content:flex-end" },
+      h("button", { class: "btn primario", onclick: () => { cerrar(); creaBorrador(t, u, op); }, text: "Crear borrador con esta opción" })));
   const busca = () => {
-    const t = desc.value.trim(), u = unidad.value.trim();
-    if (!t) { toast("Describe el concepto", true); desc.focus(); return; }
-    const ops = sugiereTarjeta(S, t, u);
-    if (!ops.length) { res.replaceChildren(h("p", { class: "muted", text: "No encontré tarjetas tuyas parecidas ni una plantilla para este concepto. Prueba con otras palabras (por ejemplo «firme», «muro de block», «excavación») o usa Tarjeta rápida." })); return; }
-    res.replaceChildren(...ops.map(op => h("section", { class: "sug-op" },
-      h("div", { class: "sug-cab" }, h("span", { class: "chip ia", text: "Borrador IA" }), h("b", { text: op.titulo }),
-        h("span", { class: "muted", text: op.fuente === "obra" ? Math.round(op.score * 100) + " % parecida" : "" })),
-      h("p", { class: "nota", text: op.detalle }),
-      tablaSugerida(op),
-      h("div", { class: "acciones", style: "justify-content:flex-end" },
-        h("button", { class: "btn primario", onclick: () => { cerrar(); creaBorrador(t, u, op); }, text: "Crear borrador con esta opción" })))));
+    const q = lee(); if (!q) return;
+    ultimo = q;
+    const ops = sugiereTarjeta(S, q.t, q.u);
+    if (!ops.length) res.replaceChildren(h("p", { class: "muted", text: "No encontré tarjetas tuyas parecidas ni una plantilla para este concepto. " + (claveIA.lee() ? "Pídeselo a Claude con el botón de arriba" : "Prueba con otras palabras (por ejemplo «firme», «muro de block», «excavación»), usa Tarjeta rápida o conecta Claude arriba") + "." }));
+    else res.replaceChildren(...ops.map(op => tarjetaOp(op, q.t, q.u)));
+  };
+  const pintaIA = () => {
+    if (!claveIA.lee()) {
+      const campo = h("input", { class: "campo", id: "sug-clave", type: "password", autocomplete: "off", placeholder: "sk-ant-…" });
+      iaCaja.replaceChildren(h("details", null, h("summary", { text: "Pedir la tarjeta a Claude (opcional)" }),
+        h("p", { class: "nota", text: "Para conceptos que no están en tus tarjetas ni en las plantillas. Usa tu propia clave de la API de Anthropic (console.anthropic.com → API Keys): se guarda solo en este navegador y la llamada va directo a Anthropic. Se envían la descripción, tus tarjetas parecidas y tu catálogo de insumos. Cada sugerencia cuesta unos centavos de dólar en tu cuenta." }),
+        h("div", { class: "acciones" }, h("label", { for: "sug-clave", class: "oculto", text: "Clave de la API" }), campo,
+          h("button", { class: "btn", onclick: () => { const v = campo.value.trim(); if (!/^sk-ant-/.test(v)) { toast("La clave empieza con sk-ant-", true); return; } claveIA.pon(v); toast("Clave guardada en este navegador"); pintaIA(); }, text: "Guardar clave" }))));
+      return;
+    }
+    const btn = h("button", { class: "btn ia", onclick: async () => {
+      const q = lee(); if (!q) return;
+      btn.disabled = true; btn.textContent = "Claude está armando la tarjeta…";
+      try {
+        const op = await pideAClaude(q.t, q.u);
+        if (!ultimo || ultimo.t !== q.t || ultimo.u !== q.u) { ultimo = q; res.replaceChildren(); }
+        res.querySelector(".sug-op.de-ia")?.remove();
+        const el = tarjetaOp(op, q.t, q.u); el.classList.add("de-ia");
+        res.querySelector("p.muted")?.remove();
+        res.prepend(el);
+      } catch (e) { toast(e.message || String(e), true); }
+      btn.disabled = false; btn.textContent = "Pedir a Claude";
+    }, text: "Pedir a Claude" });
+    iaCaja.replaceChildren(h("div", { class: "acciones", style: "align-items:center" }, btn,
+      h("span", { class: "nota", text: "Con tu clave, desde este navegador. Unos centavos de dólar por sugerencia." }),
+      h("button", { class: "btn chico", onclick: () => { claveIA.quita(); toast("Clave borrada de este navegador"); pintaIA(); }, text: "Quitar clave" })));
   };
   desc.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); busca(); } });
   const capa = h("div", { class: "velo", onclick: e => { if (e.target === capa) cerrar(); } },
@@ -8080,9 +8219,11 @@ function ventanaSugerir() {
       h("p", { class: "nota", text: "Describe el concepto. Te propongo una tarjeta a partir de tus tarjetas parecidas o de plantillas con rendimientos típicos, ligada a los insumos de tu catálogo. Sale como borrador punteado: revísala antes de usarla." }),
       h("label", { for: "sug-desc" }, "Concepto", desc),
       h("div", { class: "acciones", style: "align-items:flex-end" }, h("label", { for: "sug-unidad" }, "Unidad", unidad), h("button", { class: "btn primario", onclick: busca, text: "Sugerir" })),
+      iaCaja,
       res,
       h("div", { class: "acciones", style: "justify-content:flex-end" }, h("button", { class: "btn", onclick: cerrar, text: "Cerrar" }))));
   $("#capa").append(capa);
+  pintaIA();
   desc.focus();
 }
 /* Aviso arriba de una tarjeta en borrador. */
