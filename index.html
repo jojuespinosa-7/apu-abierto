@@ -4021,7 +4021,7 @@ function estaVacio() { return !Object.keys(S.insumos).length && !Object.keys(S.c
    ===================================================================== */
 const TABS = [
   ["obras", "Obras"], ["inicio", "Inicio"], ["presupuesto", "Presupuesto"], ["revision", "Revisión"], ["tarjetas", "Tarjetas"], ["auxiliares", "Auxiliares"],
-  ["insumos", "Insumos"], ["manoobra", "Mano de obra"], ["referencia", "Precios CDMX"], ["factores", "Factores"], ["cambios", "Cambios al contrato"], ["estimaciones", "Estimaciones"], ["soporte", "Soporte de estimación"], ["inventario", "Inventario"], ["cotizaciones", "Cotizaciones"], ["plantillas", "Traer conceptos"], ["explosion", "Explosión de insumos"], ["parametros", "Parámetros"], ["datos", "Datos"],
+  ["insumos", "Insumos"], ["manoobra", "Mano de obra"], ["referencia", "Precios CDMX"], ["factores", "Factores"], ["cambios", "Cambios al contrato"], ["estimaciones", "Estimaciones"], ["soporte", "Soporte de estimación"], ["cotizaciones", "Cotizaciones"], ["plantillas", "Traer conceptos"], ["explosion", "Explosión de insumos"], ["parametros", "Parámetros"], ["datos", "Datos"],
 ];
 function ir(tab) { if (location.hash !== "#" + tab) location.hash = tab; else { UI.tab = tab; pinta(); } }
 const RUTAS_EXTRA = ["importar"];
@@ -6799,7 +6799,7 @@ function icono(nombre) {
   return sp;
 }
 const BARRA = [["inicio", "Inicio"], ["presupuesto", "Presupuesto"], ["tarjetas", "Tarjetas"], ["estimaciones", "Estimaciones"]];
-const SECCIONES_MAS = [["obras", "Obras"], ["revision", "Revisión"], ["cambios", "Cambios al contrato"], ["soporte", "Soporte de estimación"], ["inventario", "Inventario"], ["cotizaciones", "Cotizaciones"], ["plantillas", "Traer conceptos"], ["referencia", "Precios CDMX"], ["factores", "Factores"], ["auxiliares", "Auxiliares"], ["insumos", "Insumos"], ["manoobra", "Mano de obra"], ["explosion", "Explosión de insumos"], ["parametros", "Parámetros"], ["datos", "Datos y respaldo"], ["importar", "Importar"]];
+const SECCIONES_MAS = [["obras", "Obras"], ["revision", "Revisión"], ["cambios", "Cambios al contrato"], ["soporte", "Soporte de estimación"], ["cotizaciones", "Cotizaciones"], ["plantillas", "Traer conceptos"], ["referencia", "Precios CDMX"], ["factores", "Factores"], ["auxiliares", "Auxiliares"], ["insumos", "Insumos"], ["manoobra", "Mano de obra"], ["explosion", "Explosión de insumos"], ["parametros", "Parámetros"], ["datos", "Datos y respaldo"], ["importar", "Importar"]];
 /* Encabezado de un detalle en el teléfono: volver a la lista y pasar al anterior o al siguiente sin regresar. */
 function navDetalle(items, idActual, etiqueta, alVolver, alElegir) {
   const i = items.findIndex(x => x.id === idActual);
@@ -6927,7 +6927,7 @@ function vInicio() {
     h("div", { class: "accesos" },
       tile("presupuesto", "Presupuesto"), tile("tarjetas", "Tarjetas"), tile("estimaciones", "Estimaciones"),
       tile("cambios", "Cambios"), tile("soporte", "Soporte"),
-      tile("inventario", "Inventario"), tile("cotizaciones", "Cotizaciones"),
+      tile("cotizaciones", "Cotizaciones"),
       tile("plantillas", "Traer conceptos"), tile("referencia", "Precios CDMX"), tile("revision", "Revisión")),
     h("div", { class: "acciones", style: "justify-content:center" }, h("button", { class: "btn", disabled: nCon ? null : true, onclick: resumenPDF, text: "Resumen en PDF para compartir" })),
     h("h2", { class: "sec", text: "Por revisar" }),
@@ -7334,7 +7334,7 @@ function vCambios() {
       h("thead", null, h("tr", null, h("th", { text: "Fecha" }), h("th", { text: "Tipo" }), h("th", { text: "Concepto" }), h("th", { class: "n", text: "Cantidad" }), h("th", { class: "n", text: "Monto" }), h("th", { text: "Oficio" }), h("th", { text: "Motivo" }))),
       h("tbody", null, hist.map(x => h("tr", null, h("td", { text: fechaCorta(x.fecha) }), h("td", { text: x.tipo }), h("td", { class: "desc" }, h("span", { class: "mono", text: x.c.clave + " " }), x.c.descripcion),
         h("td", { class: "n num", text: fmtCant2.format(x.cantidad || 0) }), h("td", { class: "n num", text: (x.tipo === "deductiva" ? "− " : "") + $$(x.monto) }), h("td", { text: x.oficio || "—" }), h("td", { class: "desc", text: x.nota || "—" })))))) : h("p", { class: "muted", style: "padding:6px 18px 18px", text: "Todavía no hay cambios registrados." }));
-  return h("div", null, encabezado("Cambios al contrato", "Registra aditivas, deductivas y conceptos fuera de catálogo con su oficio y fecha. La cantidad vigente se usa en el presupuesto, las estimaciones y el inventario."),
+  return h("div", null, encabezado("Cambios al contrato", "Registra aditivas, deductivas y conceptos fuera de catálogo con su oficio y fecha. La cantidad vigente se usa en el presupuesto y las estimaciones."),
     cifras, aviso, panelContrato, panelExtras, panelHist);
 }
 function exportaCambios(XLSX, R, hist) {
@@ -8072,7 +8072,7 @@ async function tarjetaRapida() {
    ===================================================================== */
 const GRUPOS = [
   ["presupuesto", "Presupuesto", ["presupuesto", "revision", "tarjetas", "insumos", "manoobra", "auxiliares", "explosion", "referencia", "cotizaciones", "plantillas", "factores"]],
-  ["control", "Control de obra", ["cambios", "estimaciones", "soporte", "inventario"]],
+  ["control", "Control de obra", ["cambios", "estimaciones", "soporte"]],
   ["ajustes", "Ajustes", ["parametros", "datos"]],
 ];
 UI.ultimoDe = {};
